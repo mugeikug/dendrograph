@@ -34,12 +34,33 @@ namespace DendrographAddIn
             _ribbon = ribbonUI;
         }
 
+        // A large ribbon button is 32 px at 100% scaling; Word scales whatever bitmap it
+        // gets to the screen's scaling, so a lone 32 px icon looked blurry at 125-200%.
+        // Hand over the smallest embedded size that is at least as big as needed.
+        private static readonly int[] IconSizes = { 32, 64, 80 };
+
         public Bitmap LoadImage(string imageName)
         {
             if (imageName != "DendrographIcon") return null;
-            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("DendrographAddIn.Resources.icon-32.png"))
+            float scale;
+            using (var g = Graphics.FromHwnd(System.IntPtr.Zero))
             {
-                return stream != null ? new Bitmap(stream) : null;
+                scale = g.DpiX / 96f;
+            }
+            int wanted = (int)System.Math.Ceiling(32 * scale);
+            int size = IconSizes[IconSizes.Length - 1];
+            foreach (var s in IconSizes)
+            {
+                if (s >= wanted) { size = s; break; }
+            }
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("DendrographAddIn.Resources.icon-" + size + ".png"))
+            {
+                if (stream == null) return null;
+                // Copy, so the bitmap doesn't depend on the stream after it's disposed.
+                using (var decoded = new Bitmap(stream))
+                {
+                    return new Bitmap(decoded);
+                }
             }
         }
 

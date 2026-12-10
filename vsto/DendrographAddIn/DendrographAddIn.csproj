@@ -45,6 +45,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\icon-32.png" />
+    <EmbeddedResource Include="Resources\icon-64.png" />
+    <EmbeddedResource Include="Resources\icon-80.png" />
   </ItemGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.7.2">
