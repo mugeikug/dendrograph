@@ -4,9 +4,10 @@ import { renderMathToOmml } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
-  arrowAnchor,
   nodeGeometry,
   resolveConnectorBendPoint,
+  connectorObstacles,
+  connectorEnds,
   resolvePos,
   type Adjustments,
   type ArrowAdjustments,
@@ -60,6 +61,92 @@ function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string 
     .join('')
 }
 
+/** A drawing-format-neutral description of one shape in the tree's group, in EMU, in
+ *  the group's own coordinate space. Serialized either as WordprocessingML shapes
+ *  (`wps:wsp`, for `insertOoxml`/`InsertXML` and .docx) or as plain DrawingML shapes
+ *  (`a:sp`/`a:cxnSp`, for the "Art::GVML ClipFormat" clipboard package -- see gvml.ts). */
+export type ShapeSpec =
+  | { kind: 'line'; id: number; name: string; x1: number; y1: number; x2: number; y2: number; strokeWidthEmu: number }
+  | { kind: 'triangle'; id: number; name: string; x: number; y: number; w: number; h: number; strokeWidthEmu: number }
+  | { kind: 'text'; id: number; name: string; segments: LabelSegment[]; x: number; y: number; w: number; h: number }
+  | {
+      kind: 'connector'
+      id: number
+      name: string
+      from: Point
+      bend: Point
+      to: Point
+      shape: ConnectorShape
+      headFrom: EndMarker
+      headTo: EndMarker
+      strokeWidthEmu: number
+      lineType: LineType
+    }
+
+export interface TreeShapes {
+  groupName: string
+  widthEmu: number
+  heightEmu: number
+  shapes: ShapeSpec[]
+}
+
+/** Inner `a:xfrm` + geometry + fill/line of a shape's `spPr`, shared verbatim by both
+ *  the WordprocessingML (`wps:spPr`) and DrawingML (`a:spPr`) serializations. */
+export function spPrBody(s: ShapeSpec): string {
+  switch (s.kind) {
+    case 'line': {
+      const left = Math.min(s.x1, s.x2)
+      const top = Math.min(s.y1, s.y2)
+      const w = Math.abs(s.x2 - s.x1) || 1
+      const h = Math.abs(s.y2 - s.y1) || 1
+      const flip = `${s.x2 < s.x1 ? ' flipH="1"' : ''}${s.y2 < s.y1 ? ' flipV="1"' : ''}`
+      return `
+    <a:xfrm${flip}><a:off x="${left}" y="${top}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>
+    <a:prstGeom prst="line"><a:avLst/></a:prstGeom>
+    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
+  `
+    }
+    case 'triangle':
+      return `
+    <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
+    <a:prstGeom prst="triangle"><a:avLst/></a:prstGeom>
+    <a:noFill/>
+    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
+  `
+    case 'text':
+      return `
+    <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:noFill/>
+    <a:ln><a:noFill/></a:ln>
+  `
+    case 'connector':
+      return connectorSpPrBody(s.from, s.bend, s.to, s.shape, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType)
+  }
+}
+
+function toWps(s: ShapeSpec, opts: LayoutOptions): string {
+  switch (s.kind) {
+    case 'line':
+      return `<wps:wsp>
+  <wps:cNvPr id="${s.id}" name="${escapeXml(s.name)}${s.id}"/>
+  <wps:cNvCnPr><a:cxnSpLocks noChangeShapeType="1"/></wps:cNvCnPr>
+  <wps:spPr>${spPrBody(s)}</wps:spPr>
+  <wps:bodyPr/>
+</wps:wsp>`
+    case 'triangle':
+    case 'connector':
+      return `<wps:wsp>
+  <wps:cNvPr id="${s.id}" name="${escapeXml(s.name)}${s.id}"/>
+  <wps:cNvSpPr/>
+  <wps:spPr>${spPrBody(s)}</wps:spPr>
+  <wps:bodyPr/>
+</wps:wsp>`
+    case 'text':
+      return textBoxShape(s.id, s.name, s.segments, s.x, s.y, s.w, s.h, opts)
+  }
+}
+
 function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: number, yEmu: number, wEmu: number, hEmu: number, opts: LayoutOptions): string {
   return `<wps:wsp>
   <wps:cNvPr id="${id}" name="${escapeXml(name)}${id}"/>
@@ -81,38 +168,6 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
 </wps:wsp>`
 }
 
-function lineShape(id: number, name: string, x1: number, y1: number, x2: number, y2: number, strokeWidthEmu: number): string {
-  const left = Math.min(x1, x2)
-  const top = Math.min(y1, y2)
-  const w = Math.abs(x2 - x1) || 1
-  const h = Math.abs(y2 - y1) || 1
-  const flip = `${x2 < x1 ? ' flipH="1"' : ''}${y2 < y1 ? ' flipV="1"' : ''}`
-  return `<wps:wsp>
-  <wps:cNvPr id="${id}" name="${escapeXml(name)}${id}"/>
-  <wps:cNvCnPr><a:cxnSpLocks noChangeShapeType="1"/></wps:cNvCnPr>
-  <wps:spPr>
-    <a:xfrm${flip}><a:off x="${left}" y="${top}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>
-    <a:prstGeom prst="line"><a:avLst/></a:prstGeom>
-    <a:ln w="${strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
-  </wps:spPr>
-  <wps:bodyPr/>
-</wps:wsp>`
-}
-
-function triangleShape(id: number, name: string, xEmu: number, yEmu: number, wEmu: number, hEmu: number, strokeWidthEmu: number): string {
-  return `<wps:wsp>
-  <wps:cNvPr id="${id}" name="${escapeXml(name)}${id}"/>
-  <wps:cNvSpPr/>
-  <wps:spPr>
-    <a:xfrm><a:off x="${xEmu}" y="${yEmu}"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm>
-    <a:prstGeom prst="triangle"><a:avLst/></a:prstGeom>
-    <a:noFill/>
-    <a:ln w="${strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
-  </wps:spPr>
-  <wps:bodyPr/>
-</wps:wsp>`
-}
-
 /** A connector between two nodes: `curve` is a quadratic-bezier `custGeom` path
  *  (`a:quadBezTo`) through `bend` (its control point); `square` is a 3-segment
  *  コ-shaped staple (`a:lnTo` x3) -- down from `from` to `bend`'s y (the shared "bus"
@@ -126,9 +181,7 @@ function triangleShape(id: number, name: string, xEmu: number, yEmu: number, wEm
  *  arrowhead at the `from`/`to` end respectively (verified against real Word
  *  insertion, including the auto-growing-bracket delimiter fix -- see the Phase 6/7
  *  spike notes in the project plan). */
-function connectorShape(
-  id: number,
-  name: string,
+function connectorSpPrBody(
   from: Point,
   bend: Point,
   to: Point,
@@ -156,10 +209,7 @@ function connectorShape(
   const dashXml = lineType === 'solid' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
   const headEndType = headFrom === 'arrow' ? 'triangle' : 'none'
   const tailEndType = headTo === 'arrow' ? 'triangle' : 'none'
-  return `<wps:wsp>
-  <wps:cNvPr id="${id}" name="${escapeXml(name)}${id}"/>
-  <wps:cNvSpPr/>
-  <wps:spPr>
+  return `
     <a:xfrm><a:off x="${Math.round(minX)}" y="${Math.round(minY)}"/><a:ext cx="${Math.round(w)}" cy="${Math.round(h)}"/></a:xfrm>
     <a:custGeom>
       <a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>
@@ -177,24 +227,13 @@ function connectorShape(
       <a:headEnd type="${headEndType}"${headEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
       <a:tailEnd type="${tailEndType}"${tailEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
     </a:ln>
-  </wps:spPr>
-  <wps:bodyPr/>
-</wps:wsp>`
+  `
 }
 
-function wrapPackage(groupName: string, widthEmu: number, heightEmu: number, shapesXml: string): string {
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">
-  <pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="512">
-    <pkg:xmlData>
-      <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-      </Relationships>
-    </pkg:xmlData>
-  </pkg:part>
-  <pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">
-    <pkg:xmlData>
-      <w:document
+/** The `w:document` element holding the tree as one anchored, ungroupable group --
+ *  shared by the flat-OPC package (`insertOoxml`/`InsertXML`) and the .docx export. */
+export function documentXml(groupName: string, widthEmu: number, heightEmu: number, shapesXml: string): string {
+  return `<w:document
         mc:Ignorable="w14 wp14"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -240,13 +279,33 @@ function wrapPackage(groupName: string, widthEmu: number, heightEmu: number, sha
             </w:r>
           </w:p>
         </w:body>
-      </w:document>
+      </w:document>`
+}
+
+function wrapPackage(groupName: string, widthEmu: number, heightEmu: number, shapesXml: string): string {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">
+  <pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="512">
+    <pkg:xmlData>
+      <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+      </Relationships>
+    </pkg:xmlData>
+  </pkg:part>
+  <pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">
+    <pkg:xmlData>
+      ${documentXml(groupName, widthEmu, heightEmu, shapesXml)}
     </pkg:xmlData>
   </pkg:part>
 </pkg:package>`
 }
 
-export function layoutToOoxml(
+export function shapesToWpsXml(tree: TreeShapes, layoutOptions: LayoutOptions): string {
+  return tree.shapes.map((s) => toWps(s, layoutOptions)).join('\n')
+}
+
+/** Lays the tree out as a flat list of format-neutral shapes (see `ShapeSpec`). */
+export function buildTreeShapes(
   layout: LayoutResult,
   layoutOptions: LayoutOptions,
   adjustments: Adjustments,
@@ -254,7 +313,7 @@ export function layoutToOoxml(
   lineStyles: Map<string, LineStyleSpec> = new Map(),
   arrowAdjustments: ArrowAdjustments = {},
   exportOptions: OoxmlExportOptions = {},
-): string {
+): TreeShapes {
   const padding = exportOptions.padding ?? 24
   const groupName = exportOptions.groupName ?? 'Dendrograph'
   // Baked into every node/connector position below (not a blanket group transform), so
@@ -269,7 +328,7 @@ export function layoutToOoxml(
   const emuSize = (v: number) => Math.round(v * EMU_PER_PX) // width/height (no padding offset)
   const emuPoint = (p: { x: number; y: number }) => ({ x: emu(p.x), y: emu(p.y) })
 
-  const shapes: string[] = []
+  const shapes: ShapeSpec[] = []
   let nextId = 2 // id 1 is reserved for the outer wp:docPr
 
   function walk(n: LayoutNode) {
@@ -292,50 +351,52 @@ export function layoutToOoxml(
     for (const child of n.children) {
       const childPos = resolvePos(child, adjustments, scaleX, scaleY)
       const childTopY = nodeGeometry(childPos.y, layoutOptions).topY
-      shapes.push(lineShape(nextId++, 'Edge', emu(pos.x), emu(edgeStartY), emu(childPos.x), emu(childTopY), branchWidthEmu))
+      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emu(pos.x), y1: emu(edgeStartY), x2: emu(childPos.x), y2: emu(childTopY), strokeWidthEmu: branchWidthEmu })
     }
 
     if (hasLabel) {
-      const labelHeight = mathHeight > 0 ? mathHeight : layoutOptions.fontSize * 1.5
-      shapes.push(
-        textBoxShape(
-          nextId++,
-          'Label',
-          n.node.label,
-          emu(pos.x - n.width / 2),
-          emu(g.topY),
-          emuSize(n.width),
-          emuSize(labelHeight),
-          layoutOptions,
-        ),
-      )
+      // Never shorter than one normal text line: a short inline formula (`$\alpha$`,
+      // `$[+N]$`) measures well under Word's own equation line height, and the
+      // clip-overflow text box then hid the equation entirely. Tall formulas (matrices)
+      // still get their full rendered height.
+      const labelHeight = Math.max(mathHeight, layoutOptions.fontSize * 1.5)
+      shapes.push({
+        kind: 'text',
+        id: nextId++,
+        name: 'Label',
+        segments: n.node.label,
+        x: emu(pos.x - n.width / 2),
+        y: emu(g.topY),
+        w: emuSize(n.width),
+        h: emuSize(labelHeight),
+      })
     }
 
     if (n.node.isTriangle) {
-      shapes.push(
-        triangleShape(
-          nextId++,
-          'Triangle',
-          emu(pos.x - n.width / 2),
-          emu(g.triangleApexY),
-          emuSize(n.width),
-          emuSize(g.triangleBaseY - g.triangleApexY),
-          branchWidthEmu,
-        ),
-      )
+      shapes.push({
+        kind: 'triangle',
+        id: nextId++,
+        name: 'Triangle',
+        x: emu(pos.x - n.width / 2),
+        // Apex level with where the sister edges start (`edgeStartY`, which sits a
+        // little below `childEdgeY` in Word for label clearance), not at the bare
+        // `childEdgeY`, or the triangle pokes up above its sisters' branches.
+        y: emu(edgeStartY),
+        w: emuSize(n.width),
+        h: emuSize(g.triangleBaseY - edgeStartY),
+        strokeWidthEmu: branchWidthEmu,
+      })
       if (n.node.triangleYield) {
-        shapes.push(
-          textBoxShape(
-            nextId++,
-            'Yield',
-            n.node.triangleYield,
-            emu(pos.x - n.width / 2),
-            emu(g.triangleBaseY),
-            emuSize(n.width),
-            emuSize(layoutOptions.fontSize * 1.5),
-            layoutOptions,
-          ),
-        )
+        shapes.push({
+          kind: 'text',
+          id: nextId++,
+          name: 'Yield',
+          segments: n.node.triangleYield,
+          x: emu(pos.x - n.width / 2),
+          y: emu(g.triangleBaseY),
+          w: emuSize(n.width),
+          h: emuSize(layoutOptions.fontSize * 1.5),
+        })
       }
     }
 
@@ -344,35 +405,33 @@ export function layoutToOoxml(
 
   walk(layout.root)
 
+  const obstacles = connectors.length > 0 ? connectorObstacles(layout, adjustments, layoutOptions, scaleX, scaleY) : undefined
   for (const connector of connectors) {
-    const from = arrowAnchor(connector.fromPath, layout, adjustments, layoutOptions, scaleX, scaleY)
-    const to = arrowAnchor(connector.toPath, layout, adjustments, layoutOptions, scaleX, scaleY)
+    const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
     const resolved = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt)
-    const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments)
+    const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles)
     const strokeWidthEmu = Math.round(resolved.widthPx * EMU_PER_PX)
-    shapes.push(
-      connectorShape(
-        nextId++,
-        'Connector',
-        emuPoint(from),
-        emuPoint(bend),
-        emuPoint(to),
-        resolved.shape,
-        resolved.headFrom,
-        resolved.headTo,
-        strokeWidthEmu,
-        resolved.lineType,
-      ),
-    )
+    shapes.push({
+      kind: 'connector',
+      id: nextId++,
+      name: 'Connector',
+      from: emuPoint(from),
+      bend: emuPoint(bend),
+      to: emuPoint(to),
+      shape: resolved.shape,
+      headFrom: resolved.headFrom,
+      headTo: resolved.headTo,
+      strokeWidthEmu,
+      lineType: resolved.lineType,
+    })
   }
 
   const contentHeight = Math.max(
     layout.height * scaleY,
     ...connectors.flatMap((connector) => {
-      const from = arrowAnchor(connector.fromPath, layout, adjustments, layoutOptions, scaleX, scaleY)
-      const to = arrowAnchor(connector.toPath, layout, adjustments, layoutOptions, scaleX, scaleY)
+      const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
       const shape = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt).shape
-      const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments)
+      const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
       return [from.y, to.y, bend.y]
     }),
   )
@@ -380,5 +439,18 @@ export function layoutToOoxml(
   const widthEmu = Math.round((layout.width * scaleX + padding * 2) * EMU_PER_PX)
   const heightEmu = Math.round((contentHeight + padding * 2) * EMU_PER_PX)
 
-  return wrapPackage(groupName, widthEmu, heightEmu, shapes.join('\n'))
+  return { groupName, widthEmu, heightEmu, shapes }
+}
+
+export function layoutToOoxml(
+  layout: LayoutResult,
+  layoutOptions: LayoutOptions,
+  adjustments: Adjustments,
+  connectors: Connector[] = [],
+  lineStyles: Map<string, LineStyleSpec> = new Map(),
+  arrowAdjustments: ArrowAdjustments = {},
+  exportOptions: OoxmlExportOptions = {},
+): string {
+  const tree = buildTreeShapes(layout, layoutOptions, adjustments, connectors, lineStyles, arrowAdjustments, exportOptions)
+  return wrapPackage(tree.groupName, tree.widthEmu, tree.heightEmu, shapesToWpsXml(tree, layoutOptions))
 }

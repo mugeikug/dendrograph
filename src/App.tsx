@@ -8,7 +8,9 @@ import type { LineStyleSpec } from './core/lineStyle'
 import { TreeCanvas, canvasSize, type Adjustments, type ArrowAdjustments, type AspectScale, type NodeAdjustment } from './render/TreeCanvas'
 import { ZoomPanViewport } from './render/ZoomPanViewport'
 import { copyPngToClipboard, downloadPng, downloadSvg } from './export/imageExport'
-import { layoutToOoxml } from './export/ooxml'
+import { buildTreeShapes, layoutToOoxml } from './export/ooxml'
+import { treeShapesToGvmlPackage } from './export/gvml'
+import { treeShapesToDocx } from './export/docx'
 import { treeToForestCode } from './export/forest'
 import { openLibraryFile, saveLibraryAsNewFile, type LibraryFileHandle } from './export/libraryFile'
 import { applyAndCloseDialog, detectWordHost, insertOoxmlIntoWord as insertOoxmlIntoWordOfficeJs, openEditorDialog } from './office/officeBridge'
@@ -19,13 +21,15 @@ import {
   insertOoxmlIntoWord as insertOoxmlIntoWordVsto,
   openEditorWindow,
 } from './office/vstoBridge'
+import { copyGvmlToClipboard, detectTauriHost, saveDocxFile } from './office/tauriBridge'
 import './App.css'
 
 const SAMPLE = `[S [NP△ the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
 
 const isDialog = isDialogWindow()
 const isVsto = detectVstoHost()
-type HostKind = 'officejs' | 'vsto' | 'browser'
+const isTauri = detectTauriHost()
+type HostKind = 'officejs' | 'vsto' | 'tauri' | 'browser'
 
 function makeInitialState(): { library: TreeLibrary; activeId: string } {
   if (isDialog) {
@@ -58,6 +62,12 @@ function App() {
     // Microsoft CDN for nothing, defeating the VSTO edition's whole point of working offline.
     if (isVsto) {
       setHostKind('vsto')
+      return
+    }
+    // Same for the Tauri desktop app: there's no Word host to find, and probing for one
+    // would load office.js from the CDN for nothing.
+    if (isTauri) {
+      setHostKind('tauri')
       return
     }
     detectWordHost().then((isWord) => setHostKind(isWord ? 'officejs' : 'browser'))
@@ -210,6 +220,47 @@ function App() {
       setInsertStatus('Wordに挿入しました。図形を選択して「グループ解除」すると個別に編集できます。')
     } catch (e) {
       setInsertStatus(`挿入に失敗しました: ${String(e)}`)
+    }
+  }
+
+  const currentTreeShapes = () =>
+    layout
+      ? buildTreeShapes(layout, options, activeEntry.adjustments, connectors, lineStyles, activeEntry.arrowAdjustments, {
+          scaleX: activeEntry.aspectScale.x,
+          scaleY: activeEntry.aspectScale.y,
+        })
+      : null
+
+  const handleCopyForWord = async () => {
+    const shapes = currentTreeShapes()
+    if (!shapes) return
+    try {
+      await copyGvmlToClipboard(treeShapesToGvmlPackage(shapes, options))
+      setInsertStatus('コピーしました。Wordで貼り付けると、編集できる図形として挿入されます(「グループ解除」で個別に編集できます)。')
+    } catch (e) {
+      setInsertStatus(`コピーに失敗しました: ${String(e)}　「.docxで書き出す」をお使いください。`)
+    }
+  }
+
+  const handleExportDocx = async () => {
+    const shapes = currentTreeShapes()
+    if (!shapes) return
+    const bytes = treeShapesToDocx(shapes, options)
+    const fileName = `${activeEntry.name || 'dendrograph'}.docx`
+    try {
+      if (isTauri) {
+        if (!(await saveDocxFile(bytes, fileName))) return
+      } else {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
+        const a = document.createElement('a')
+        a.href = url
+        a.download = fileName
+        a.click()
+        URL.revokeObjectURL(url)
+      }
+      setInsertStatus('.docxを書き出しました。Wordで開いて図をコピーし、目的の文書に貼り付けてください。')
+    } catch (e) {
+      setInsertStatus(`書き出しに失敗しました: ${String(e)}`)
     }
   }
 
@@ -432,12 +483,22 @@ function App() {
               </button>
             ) : (
               <>
-                {hostKind !== 'browser' && (
+                {(hostKind === 'officejs' || hostKind === 'vsto') && (
                   <button type="button" onClick={handleInsertIntoWord} disabled={!layout}>
                     Wordに挿入
                   </button>
                 )}
-                {hostKind !== 'browser' && (
+                {hostKind === 'tauri' && (
+                  <button type="button" onClick={handleCopyForWord} disabled={!layout}>
+                    Word用にコピー
+                  </button>
+                )}
+                {(hostKind === 'tauri' || hostKind === 'browser') && (
+                  <button type="button" onClick={handleExportDocx} disabled={!layout}>
+                    .docxで書き出す
+                  </button>
+                )}
+                {(hostKind === 'officejs' || hostKind === 'vsto') && (
                   <button type="button" onClick={handleOpenEditor}>
                     大きな画面で編集
                   </button>

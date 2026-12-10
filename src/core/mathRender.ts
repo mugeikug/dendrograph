@@ -15,7 +15,11 @@ import { mml2omml } from 'mathml2omml'
 const adaptor = liteAdaptor()
 RegisterHTMLHandler(adaptor)
 const tex = new TeX({ packages: ['base', 'ams'], mathStyle: 'upright' })
-const svgJax = new SVG({ fontCache: 'none' })
+// MathJax v4 breaks inline math at operators by default, splitting e.g. `[+N]` into two
+// sibling <svg>s (`[` and `+N]`). This module treats the output as one <svg>, so a split
+// formula got the first piece's width only (off-center) and the second piece drawn on
+// top of the first (overlapping glyphs). A node label never needs to wrap.
+const svgJax = new SVG({ fontCache: 'none', linebreaks: { inline: false } })
 const svgDocument = mathjax.document('', { InputJax: tex, OutputJax: svgJax })
 const mmlVisitor = new SerializedMmlVisitor()
 

@@ -1,0 +1,45 @@
+/// Office's own clipboard format for copied shapes: a zip package of DrawingML that
+/// Word pastes back as native, ungroupable shapes. Built on the JS side (src/export/gvml.ts).
+#[cfg(windows)]
+const GVML_FORMAT: &str = "Art::GVML ClipFormat";
+
+/// Replaces the clipboard contents with the given GVML package.
+#[cfg(windows)]
+#[tauri::command]
+fn copy_gvml_to_clipboard(data: Vec<u8>) -> Result<(), String> {
+  use clipboard_win::{raw, Clipboard};
+  let format = raw::register_format(GVML_FORMAT).ok_or("クリップボード形式を登録できませんでした")?;
+  // Another process may briefly hold the clipboard open; retry for up to ~1s.
+  let _clip = Clipboard::new_attempts(10).map_err(|e| format!("クリップボードを開けませんでした: {e}"))?;
+  raw::empty().map_err(|e| format!("クリップボードを空にできませんでした: {e}"))?;
+  raw::set_without_clear(format.get(), &data).map_err(|e| format!("クリップボードに書き込めませんでした: {e}"))?;
+  Ok(())
+}
+
+/// Not yet implemented on macOS: Word for Mac's pasteboard type for shapes hasn't been
+/// verified on a real Mac. The UI tells the user to use the .docx export instead.
+#[cfg(not(windows))]
+#[tauri::command]
+fn copy_gvml_to_clipboard(_data: Vec<u8>) -> Result<(), String> {
+  Err("この環境ではWord用のコピーにまだ対応していません。".into())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+  tauri::Builder::default()
+    .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_fs::init())
+    .invoke_handler(tauri::generate_handler![copy_gvml_to_clipboard])
+    .setup(|app| {
+      if cfg!(debug_assertions) {
+        app.handle().plugin(
+          tauri_plugin_log::Builder::default()
+            .level(log::LevelFilter::Info)
+            .build(),
+        )?;
+      }
+      Ok(())
+    })
+    .run(tauri::generate_context!())
+    .expect("error while building tauri application");
+}

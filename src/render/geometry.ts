@@ -1,4 +1,4 @@
-import type { LayoutNode, LayoutOptions, LayoutResult } from '../core/layout'
+import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import type { ConnectorShape } from '../core/lineStyle'
 
 export interface NodeAdjustment {
@@ -54,9 +54,19 @@ export interface Point {
   y: number
 }
 
-/** Where a movement arrow attaches to a node: horizontally centered, just below its
- *  own label line (whether or not that node happens to be a triangle -- the arrow
- *  always anchors to the label row, not the triangle body). */
+/** Gap between the bottom of a node's content and a movement arrow's end. */
+const ARROW_ANCHOR_GAP = 4
+
+/** Where a movement arrow attaches to a node.
+ *  - A plain leaf (e.g. a trace): just below its own label, as before.
+ *  - A phrase (anything with children, or a triangle): horizontally on the line that
+ *    splits the smallest box holding the whole subtree 2:3 (left:right); vertically
+ *    ~1.25 lines below the lowest terminal that this vertical line crosses (falling back to the
+ *    terminal nearest to it when the line runs through a gap between terminals).
+ *    So the arrow may reach up into the phrase's box, ending under the phrase's middle
+ *    rather than under its lowest (possibly far off-center) content -- which reads
+ *    clearly as "this whole XP moved" (requested by the user, 2026-12-11).
+ *  A terminal is a childless node; a triangle's extent includes its body and yield. */
 export function arrowAnchor(
   path: string,
   layout: LayoutResult,
@@ -67,9 +77,59 @@ export function arrowAnchor(
 ): Point {
   const n = layout.nodesByPath.get(path)
   if (!n) return { x: 0, y: 0 }
-  const pos = resolvePos(n, adjustments, scaleX, scaleY)
-  const g = nodeGeometry(pos.y, opts, n.node.label.length > 0)
-  return { x: pos.x, y: g.labelY + 4 }
+  const terminals: { left: number; right: number; bottom: number }[] = []
+  let left = Infinity
+  let right = -Infinity
+  const visit = (d: LayoutNode) => {
+    const pos = resolvePos(d, adjustments, scaleX, scaleY)
+    const hasLabel = d.node.label.length > 0
+    const g = nodeGeometry(pos.y, opts, hasLabel)
+    const l = pos.x - d.width / 2
+    const r = pos.x + d.width / 2
+    left = Math.min(left, l)
+    right = Math.max(right, r)
+    if (d.children.length === 0) {
+      let b = hasLabel ? Math.max(g.labelY, pos.y + measureLabelHeight(d.node, opts)) : pos.y
+      if (d.node.isTriangle) b = d.node.triangleYield ? g.yieldTextY : g.triangleBaseY
+      terminals.push({ left: l, right: r, bottom: b })
+    }
+    d.children.forEach(visit)
+  }
+  visit(n)
+  // Not the exact middle: 2:3 from the left reads better as "this whole phrase"
+  // (user's preference, 2026-12-11). A leaf's box is just itself, so use its center.
+  const isPhrase = n.children.length > 0 || n.node.isTriangle
+  const x = isPhrase ? left + (right - left) * 0.4 : (left + right) / 2
+  if (!isPhrase) return { x, y: terminals[0].bottom + ARROW_ANCHOR_GAP }
+  const distance = (t: { left: number; right: number }) => (x < t.left ? t.left - x : x > t.right ? x - t.right : 0)
+  const nearest = Math.min(...terminals.map(distance))
+  const bottom = Math.max(...terminals.filter((t) => distance(t) === nearest).map((t) => t.bottom))
+  return { x, y: bottom + ARROW_ANCHOR_GAP + opts.fontSize * 1.5 }
+}
+
+/** Keys in `arrowAdjustments` for a connector's start/end-point nudges. They live in
+ *  the same record as the bend-point nudge (keyed by the bare connector id), so saved
+ *  files and the "reset all" action cover them with no format change. Stored in the
+ *  tree's pre-scale coordinates, like node adjustments. */
+export const arrowEndKey = (connectorId: string, end: 'from' | 'to') => `${connectorId}@${end}`
+
+/** A connector's actual start and end points: the automatic anchors (`arrowAnchor`),
+ *  each shifted by whatever the user dragged that end by. */
+export function connectorEnds(
+  connector: { id: string; fromPath: string; toPath: string },
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  arrowAdjustments: ArrowAdjustments,
+  scaleX = 1,
+  scaleY = 1,
+): { from: Point; to: Point } {
+  const end = (path: string, which: 'from' | 'to'): Point => {
+    const p = arrowAnchor(path, layout, adjustments, opts, scaleX, scaleY)
+    const adj = arrowAdjustments[arrowEndKey(connector.id, which)]
+    return adj ? { x: p.x + adj.dx * scaleX, y: p.y + adj.dy * scaleY } : p
+  }
+  return { from: end(connector.fromPath, 'from'), to: end(connector.toPath, 'to') }
 }
 
 /** Default quadratic-bezier control point for an arrow between two anchors: the
@@ -128,8 +188,142 @@ export function resolveConnectorBendPoint(
   from: Point,
   to: Point,
   arrowAdjustments: ArrowAdjustments,
+  obstacles?: Obstacles,
 ): Point {
-  const def = shape === 'square' ? defaultElbowBusPoint(from, to) : defaultArrowControlPoint(from, to)
+  const def = obstacles
+    ? clearBendPoint(shape, from, to, obstacles)
+    : shape === 'square'
+      ? defaultElbowBusPoint(from, to)
+      : defaultArrowControlPoint(from, to)
   const adj = arrowAdjustments[connectorId]
   return { x: def.x + (adj?.dx ?? 0), y: def.y + (adj?.dy ?? 0) }
+}
+
+/** What a connector's default shape should keep clear of: label/yield text boxes, and
+ *  branches and triangle sides as line segments (screen coordinates, post-scale). */
+export interface Obstacles {
+  boxes: { x1: number; y1: number; x2: number; y2: number }[]
+  segments: { a: Point; b: Point }[]
+}
+
+export function connectorObstacles(
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  scaleX = 1,
+  scaleY = 1,
+): Obstacles {
+  const boxes: Obstacles['boxes'] = []
+  const segments: Obstacles['segments'] = []
+  const textBox = (cx: number, width: number, baseline: number) => ({
+    x1: cx - width / 2,
+    y1: baseline - opts.fontSize * 0.75,
+    x2: cx + width / 2,
+    y2: baseline + opts.fontSize * 0.25,
+  })
+  for (const n of layout.nodesByPath.values()) {
+    const pos = resolvePos(n, adjustments, scaleX, scaleY)
+    const hasLabel = n.node.label.length > 0
+    const g = nodeGeometry(pos.y, opts, hasLabel)
+    const mathHeight = measureLabelHeight(n.node, opts)
+    if (hasLabel) {
+      const labelWidth = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+      const box = textBox(pos.x, labelWidth, g.labelY)
+      if (mathHeight > 0) box.y2 = Math.max(box.y2, pos.y + mathHeight)
+      boxes.push(box)
+    }
+    if (n.node.isTriangle) {
+      const apex = { x: pos.x, y: g.triangleApexY }
+      const bl = { x: pos.x - n.width / 2, y: g.triangleBaseY }
+      const br = { x: pos.x + n.width / 2, y: g.triangleBaseY }
+      segments.push({ a: apex, b: bl }, { a: apex, b: br }, { a: bl, b: br })
+      if (n.node.triangleYield) boxes.push(textBox(pos.x, n.width, g.yieldTextY))
+    }
+    const edgeStartY = mathHeight > 0 ? Math.max(g.childEdgeY, pos.y + mathHeight + opts.labelGap) : g.childEdgeY
+    for (const child of n.children) {
+      const c = resolvePos(child, adjustments, scaleX, scaleY)
+      segments.push({ a: { x: pos.x, y: edgeStartY }, b: { x: c.x, y: nodeGeometry(c.y, opts).topY } })
+    }
+  }
+  return { boxes, segments }
+}
+
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const vx = b.x - a.x
+  const vy = b.y - a.y
+  const len2 = vx * vx + vy * vy
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / len2))
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy))
+}
+
+/** Points along a connector, as drawn for the given bend point. */
+function connectorSamples(shape: ConnectorShape, from: Point, to: Point, bend: Point): Point[] {
+  const pts: Point[] = []
+  if (shape === 'square') {
+    const legs: [Point, Point][] = [
+      [from, { x: from.x, y: bend.y }],
+      [{ x: from.x, y: bend.y }, { x: to.x, y: bend.y }],
+      [{ x: to.x, y: bend.y }, to],
+    ]
+    for (const [a, b] of legs) {
+      const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4))
+      for (let i = 0; i <= steps; i++) pts.push({ x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps })
+    }
+    return pts
+  }
+  const steps = 80
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const u = 1 - t
+    pts.push({ x: u * u * from.x + 2 * u * t * bend.x + t * t * to.x, y: u * u * from.y + 2 * u * t * bend.y + t * t * to.y })
+  }
+  return pts
+}
+
+/** How many points of a connector run through text or across a line. Points right at
+ *  the two ends are ignored: the anchors themselves sit next to their own nodes. */
+function collisionCount(samples: Point[], from: Point, to: Point, obstacles: Obstacles): number {
+  const PAD = 2
+  const END_ZONE = 8
+  let hits = 0
+  for (const p of samples) {
+    if (Math.hypot(p.x - from.x, p.y - from.y) < END_ZONE || Math.hypot(p.x - to.x, p.y - to.y) < END_ZONE) continue
+    if (obstacles.boxes.some((b) => p.x > b.x1 - PAD && p.x < b.x2 + PAD && p.y > b.y1 - PAD && p.y < b.y2 + PAD)) hits++
+    else if (obstacles.segments.some((s) => distanceToSegment(p, s.a, s.b) < PAD + 1)) hits++
+  }
+  return hits
+}
+
+/** The default bend point, chosen to keep the connector off labels, terminals and
+ *  branches where possible: a range of curve depths and sideways shifts (or, for a
+ *  square connector, bus-row depths) is tried, and the one touching the fewest things
+ *  wins, ties going to the one closest to the plain default shape. */
+export function clearBendPoint(shape: ConnectorShape, from: Point, to: Point, obstacles: Obstacles): Point {
+  const candidates: { bend: Point; cost: number }[] = []
+  if (shape === 'square') {
+    const base = defaultElbowBusPoint(from, to)
+    for (const extra of [0, 12, 24, 36, 48, 64, 80, 100, 130, 160, 200]) {
+      candidates.push({ bend: { x: base.x, y: base.y + extra }, cost: extra / 24 })
+    }
+  } else {
+    const base = defaultArrowControlPoint(from, to)
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
+    const bulge = base.y - mid.y
+    const span = Math.max(40, Math.abs(to.x - from.x))
+    for (const k of [1, 0.8, 1.25, 0.6, 1.5, 1.75, 2, 2.5, 3, 0.4]) {
+      for (const h of [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5]) {
+        candidates.push({ bend: { x: mid.x + h * span, y: mid.y + bulge * k }, cost: Math.abs(k - 1) * 2 + Math.abs(h) * 3 })
+      }
+    }
+  }
+  let best = candidates[0]
+  let bestHits = Infinity
+  for (const c of candidates) {
+    const hits = collisionCount(connectorSamples(shape, from, to, c.bend), from, to, obstacles)
+    if (hits < bestHits || (hits === bestHits && c.cost < best.cost)) {
+      best = c
+      bestHits = hits
+    }
+  }
+  return best.bend
 }

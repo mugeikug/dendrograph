@@ -1,4 +1,4 @@
-import { forwardRef, useRef } from 'react'
+import { forwardRef, useMemo, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
@@ -6,9 +6,11 @@ import { renderMathToSvg } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { ptToPx, resolveLineStyle, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
-  arrowAnchor,
   nodeGeometry,
   resolveConnectorBendPoint,
+  connectorObstacles,
+  connectorEnds,
+  arrowEndKey,
   resolvePos,
   type Adjustments,
   type ArrowAdjustments,
@@ -187,13 +189,16 @@ function DraggableNode({
     if (dragState.current?.pointerId === e.pointerId) dragState.current = null
   }
 
-  // Generous invisible hit area covering the label (and triangle body, if any).
+  // Generous invisible hit area covering the label, plus -- for a triangle -- the
+  // triangle body and its yield text, each shaped to fit. Not one bounding box: a
+  // triangle is often much wider than its label, and a box spanning its whole width at
+  // the label row would cover (and steal clicks from) a sister such as the D in
+  // [DP D [NP△ ...]] sitting beside the triangle's apex.
   const mathHeight = measureLabelHeight(n.node, opts)
   const hitTop = g.topY - 4
-  const hitBottom = n.node.isTriangle
-    ? g.triangleBaseY + opts.fontSize + 4
-    : Math.max(g.labelY + 6, g.topY + mathHeight + 6)
-  const hitWidth = Math.max(n.width + 16, 32)
+  const labelBottom = Math.max(g.labelY + 6, g.topY + mathHeight + 6)
+  const labelWidth = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+  const hitWidth = Math.max((n.node.isTriangle ? labelWidth : n.width) + 16, 32)
 
   return (
     <g
@@ -210,9 +215,24 @@ function DraggableNode({
         x={pos.x - hitWidth / 2}
         y={hitTop}
         width={hitWidth}
-        height={hitBottom - hitTop}
+        height={labelBottom - hitTop}
         fill="transparent"
       />
+      {n.node.isTriangle && (
+        <>
+          <polygon
+            points={`${pos.x},${g.triangleApexY - 6} ${pos.x - n.width / 2 - 6},${g.triangleBaseY + 2} ${pos.x + n.width / 2 + 6},${g.triangleBaseY + 2}`}
+            fill="transparent"
+          />
+          <rect
+            x={pos.x - n.width / 2 - 6}
+            y={g.triangleBaseY}
+            width={n.width + 12}
+            height={opts.fontSize + 6}
+            fill="transparent"
+          />
+        </>
+      )}
       {hasLabel && <LabelText segments={n.node.label} x={pos.x} y={g.labelY} fontSize={opts.fontSize} opts={opts} />}
       {n.node.isTriangle && (
         <>
@@ -323,31 +343,42 @@ function ConnectorPath({
   scaleX: number
   scaleY: number
 }) {
-  const from = arrowAnchor(connector.fromPath, layout, adjustments, options, scaleX, scaleY)
-  const to = arrowAnchor(connector.toPath, layout, adjustments, options, scaleX, scaleY)
+  const { from, to } = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)
   const resolved = resolveLineStyle(connector.tag, lineStyles, options.branchWidthPt)
-  const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments)
-  const dragState = useRef<{ pointerId: number; startClientX: number; startClientY: number; startAdj: NodeAdjustment } | null>(null)
+  const obstacles = useMemo(
+    () => connectorObstacles(layout, adjustments, options, scaleX, scaleY),
+    [layout, adjustments, options, scaleX, scaleY],
+  )
+  const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles)
+  // One drag mechanism for all three handles: the bend point (keyed by the connector
+  // id) and the two ends (keyed by `arrowEndKey`). Each stores an offset from its
+  // automatic position; double-clicking a handle drops that offset again.
+  const dragState = useRef<{ key: string; pointerId: number; startClientX: number; startClientY: number; startAdj: NodeAdjustment } | null>(null)
 
-  const handlePointerDown = (e: ReactPointerEvent<SVGCircleElement>) => {
-    e.stopPropagation()
-    const current = arrowAdjustments[connector.id] ?? { dx: 0, dy: 0 }
-    dragState.current = { pointerId: e.pointerId, startClientX: e.clientX, startClientY: e.clientY, startAdj: current }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-
-  const handlePointerMove = (e: ReactPointerEvent<SVGCircleElement>) => {
-    const drag = dragState.current
-    if (!drag || drag.pointerId !== e.pointerId) return
-    const dx = drag.startAdj.dx + (e.clientX - drag.startClientX) / scaleX
-    const dy = drag.startAdj.dy + (e.clientY - drag.startClientY) / scaleY
-    onAdjustArrow(connector.id, { dx, dy })
-  }
-
-  const handlePointerUp = (e: ReactPointerEvent<SVGCircleElement>) => {
-    if (dragState.current?.pointerId === e.pointerId) dragState.current = null
-  }
-
+  const handleProps = (key: string) => ({
+    className: 'dg-handle',
+    style: { cursor: 'grab' },
+    onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
+      e.stopPropagation()
+      const current = arrowAdjustments[key] ?? { dx: 0, dy: 0 }
+      dragState.current = { key, pointerId: e.pointerId, startClientX: e.clientX, startClientY: e.clientY, startAdj: current }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e: ReactPointerEvent<SVGElement>) => {
+      const drag = dragState.current
+      if (!drag || drag.key !== key || drag.pointerId !== e.pointerId) return
+      const dx = drag.startAdj.dx + (e.clientX - drag.startClientX) / scaleX
+      const dy = drag.startAdj.dy + (e.clientY - drag.startClientY) / scaleY
+      onAdjustArrow(key, { dx, dy })
+    },
+    onPointerUp: (e: ReactPointerEvent<SVGElement>) => {
+      if (dragState.current?.pointerId === e.pointerId) dragState.current = null
+    },
+    onDoubleClick: (e: React.MouseEvent<SVGElement>) => {
+      e.stopPropagation()
+      onResetArrow(key)
+    },
+  })
   // A "square" connector is a 3-segment コ-shaped staple: down from `from` to the bus
   // row (`bend.y`), across to `to`'s x, then up/down to `to` -- only `bend.y` (not
   // bend.x) is used, since the two corners sit at from.x/to.x, not at the handle.
@@ -368,22 +399,24 @@ function ConnectorPath({
         markerStart={resolved.headFrom === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
         markerEnd={resolved.headTo === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
       />
-      <circle
-        cx={bend.x}
-        cy={bend.y}
-        r={5}
-        fill="white"
-        stroke="#888"
-        strokeWidth={1}
-        style={{ cursor: 'grab' }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onDoubleClick={(e) => {
-          e.stopPropagation()
-          onResetArrow(connector.id)
-        }}
-      />
+      <circle cx={bend.x} cy={bend.y} r={5} fill="white" stroke="#888" strokeWidth={1} {...handleProps(connector.id)} />
+      {(['from', 'to'] as const).map((which) => {
+        const p = which === 'from' ? from : to
+        return (
+          <rect
+            key={which}
+            x={p.x - 3.5}
+            y={p.y - 3.5}
+            width={7}
+            height={7}
+            fill="white"
+            fillOpacity={0.6}
+            stroke="#888"
+            strokeWidth={1}
+            {...handleProps(arrowEndKey(connector.id, which))}
+          />
+        )
+      })}
     </g>
   )
 }
@@ -461,11 +494,11 @@ export function connectorsMaxY(
   scaleY = 1,
 ): number {
   let maxY = 0
+  const obstacles = connectors.length > 0 ? connectorObstacles(layout, adjustments, options, scaleX, scaleY) : undefined
   for (const connector of connectors) {
-    const from = arrowAnchor(connector.fromPath, layout, adjustments, options, scaleX, scaleY)
-    const to = arrowAnchor(connector.toPath, layout, adjustments, options, scaleX, scaleY)
+    const { from, to } = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)
     const shape = resolveLineStyle(connector.tag, lineStyles, options.branchWidthPt).shape
-    const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments)
+    const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
     maxY = Math.max(maxY, from.y, to.y, bend.y)
   }
   return maxY

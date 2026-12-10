@@ -35,3 +35,5 @@ vsto/**/.vs/
 *.suo
 *.user
 *.pfx
+
+dist-tauri

@@ -1,6 +1,8 @@
 function serialize(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  // Editing handles (arrow bend/end points) are for the editor only, not the picture.
+  clone.querySelectorAll('.dg-handle').forEach((el) => el.remove())
   const xml = new XMLSerializer().serializeToString(clone)
   return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`
 }

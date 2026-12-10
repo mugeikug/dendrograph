@@ -268,7 +268,7 @@
     <UpdateEnabled>false</UpdateEnabled>
     <InstallFrom>Web</InstallFrom>
     <PublishProtocol>ClickOnce</PublishProtocol>
-    <ApplicationVersion>1.0.1.0</ApplicationVersion>
+    <ApplicationVersion>1.0.2.0</ApplicationVersion>
     <ApplicationRevision>0</ApplicationRevision>
     <IsWebBootstrapper>true</IsWebBootstrapper>
     <PublisherName>Dendrograph</PublisherName>

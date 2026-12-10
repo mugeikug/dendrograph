@@ -3,7 +3,7 @@ import { parseTree, parseLineStyles } from '../core/parser'
 import { defaultLayoutOptions, layoutTree } from '../core/layout'
 import { approximateMeasureText } from '../core/textWidth'
 import { detectConnectors } from '../core/movement'
-import { layoutToOoxml } from './ooxml'
+import { buildTreeShapes, layoutToOoxml } from './ooxml'
 
 const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
 
@@ -211,6 +211,16 @@ describe('layoutToOoxml', () => {
       expect(mathHeight).toBeGreaterThan(plainHeight)
     })
 
+    it('never makes a short inline-math label box shorter than a plain text label box', () => {
+      // A box sized to MathJax's own (short) formula height clipped the equation in Word.
+      const boxHeight = (xml: string) => Number(xml.match(/<a:ext cx="\d+" cy="(\d+)"\/>\s*<\/a:xfrm>\s*<a:prstGeom prst="rect"/)![1])
+      const plain = layoutToOoxml(layoutTree(parseTree('[NP the]'), opts), opts, {})
+      for (const src of [String.raw`[$\alpha$ the]`, '[$[+N]$ the]']) {
+        const math = layoutToOoxml(layoutTree(parseTree(src), opts), opts, {})
+        expect(boxHeight(math)).toBeGreaterThanOrEqual(boxHeight(plain))
+      }
+    })
+
     it('produces well-formed tags even with a math label present', () => {
       const tree = parseTree(String.raw`[S [$\begin{bmatrix} \text{CASE} & \text{nom} \end{bmatrix}$ x] [VP runs]]`)
       const layout = layoutTree(tree, opts)
@@ -244,5 +254,15 @@ describe('layoutToOoxml', () => {
       expect(xml).not.toContain('<w:i/>')
       expect(xml).not.toContain('<w:b/>')
     })
+  })
+})
+
+describe('triangle apex', () => {
+  it('sits level with where its sister node edges start', () => {
+    const tree = buildTreeShapes(layoutTree(parseTree('[S [NP! the old man] [VP saw]]'), opts), opts, {})
+    const triangle = tree.shapes.find((s) => s.kind === 'triangle')
+    const lines = tree.shapes.flatMap((s) => (s.kind === 'line' ? [s] : []))
+    const vpEdgeStart = Math.max(...lines.map((l) => l.y1)) // VP -> saw starts lowest
+    expect(triangle && triangle.kind === 'triangle' && triangle.y).toBe(vpEdgeStart)
   })
 })

@@ -24,6 +24,16 @@ describe('renderMathToSvg', () => {
     expect(a).toBe(b)
   })
 
+  it('keeps inline math with operators in one unbroken <svg>, measured at its full width', () => {
+    // MathJax v4's default inline line-breaking split this into `[` + `+N]`, which made
+    // the label off-center and drew the second piece over the first.
+    const whole = renderMathToSvg('[+N]', false, 16)
+    expect(whole.svg.match(/<svg/g)?.length).toBe(1)
+    expect(whole.svg).not.toContain('<text')
+    const bracketOnly = renderMathToSvg('[', false, 16)
+    expect(whole.widthPx).toBeGreaterThan(bracketOnly.widthPx * 3)
+  })
+
   it('renders a multi-row matrix (feature structure) without throwing', () => {
     const result = renderMathToSvg(String.raw`\begin{bmatrix} \text{CASE} & \text{nom} \\ \text{PERS} & 3 \end{bmatrix}`, true, 16)
     expect(result.svg).toContain('<svg')

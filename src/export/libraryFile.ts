@@ -1,5 +1,6 @@
 import { parseLibrary, serializeLibrary, type TreeLibrary } from '../core/library'
 import { detectVstoHost, openLibraryFileVsto, saveLibraryFileAsVsto, saveLibraryFileToPathVsto } from '../office/vstoBridge'
+import { detectTauriHost, openLibraryFileTauri, saveLibraryFileAsTauri, saveLibraryFileToPathTauri } from '../office/tauriBridge'
 
 export interface LibraryFileHandle {
   name: string
@@ -41,6 +42,15 @@ function handleFromVstoPath(path: string, name: string): LibraryFileHandle {
   }
 }
 
+function handleFromTauriPath(path: string, name: string): LibraryFileHandle {
+  return {
+    name,
+    async save(library) {
+      await saveLibraryFileToPathTauri(path, serializeLibrary(library))
+    },
+  }
+}
+
 const PICKER_TYPES: FilePickerAcceptType[] = [
   { description: 'Dendrograph リスト', accept: { 'application/json': ['.json'] } },
 ]
@@ -55,6 +65,13 @@ export async function openLibraryFile(): Promise<{ library: TreeLibrary; handle:
     if (!result) return null
     const library = parseLibrary(result.text)
     return { library, handle: handleFromVstoPath(result.path, result.name) }
+  }
+
+  if (detectTauriHost()) {
+    const result = await openLibraryFileTauri()
+    if (!result) return null
+    const library = parseLibrary(result.text)
+    return { library, handle: handleFromTauriPath(result.path, result.name) }
   }
 
   if (window.showOpenFilePicker) {
@@ -100,6 +117,12 @@ export async function saveLibraryAsNewFile(
     const result = await saveLibraryFileAsVsto(serializeLibrary(library), suggestedName)
     if (!result) return null
     return handleFromVstoPath(result.path, result.name)
+  }
+
+  if (detectTauriHost()) {
+    const result = await saveLibraryFileAsTauri(serializeLibrary(library), suggestedName)
+    if (!result) return null
+    return handleFromTauriPath(result.path, result.name)
   }
 
   if (window.showSaveFilePicker) {
