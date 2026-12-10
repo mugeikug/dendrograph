@@ -73,13 +73,16 @@ function LabelText({
   if (!hasMath) {
     return (
       <text x={x} y={y} textAnchor="middle" fontSize={fontSize} fontFamily={FONT_FAMILY}>
+        {/* Each tspan sets an absolute `y` rather than a relative `dy`: `dy` shifts
+            persist to all following tspans, which left text after a sub/superscript
+            stranded at the script's raised/lowered baseline. */}
         {segments.map((seg, i) => {
-          if (seg.script === 'normal') return <tspan key={i}>{seg.text}</tspan>
-          if (seg.script === 'italic') return <tspan key={i} fontStyle="italic">{seg.text}</tspan>
-          if (seg.script === 'bold') return <tspan key={i} fontWeight="bold">{seg.text}</tspan>
-          const dy = seg.script === 'sub' ? fontSize * 0.28 : -fontSize * 0.32
+          if (seg.script === 'normal') return <tspan key={i} y={y}>{seg.text}</tspan>
+          if (seg.script === 'italic') return <tspan key={i} y={y} fontStyle="italic">{seg.text}</tspan>
+          if (seg.script === 'bold') return <tspan key={i} y={y} fontWeight="bold">{seg.text}</tspan>
+          const scriptY = seg.script === 'sub' ? y + fontSize * 0.28 : y - fontSize * 0.32
           return (
-            <tspan key={i} dy={dy} fontSize={fontSize * 0.68}>
+            <tspan key={i} y={scriptY} fontSize={fontSize * 0.68}>
               {seg.text}
             </tspan>
           )

@@ -4,7 +4,10 @@ import { getHttpsServerOptions } from 'office-addin-dev-certs'
 
 // https://vite.dev/config/
 export default defineConfig(async ({ command }) => {
-  const httpsOptions = await getHttpsServerOptions()
+  // Only the dev server needs the HTTPS certs. Fetching them during `vite build` too
+  // made the build hang whenever the certs had expired: regenerating them pops a
+  // Windows "install CA certificate?" Security Warning that waits for a click.
+  const httpsOptions = command === 'serve' ? await getHttpsServerOptions() : undefined
 
   return {
     // GitHub Pages project sites are served from a /<repo>/ subpath, but the local dev
