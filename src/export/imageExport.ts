@@ -1,4 +1,4 @@
-function serialize(svg: SVGSVGElement): string {
+export function serialize(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   // Editing handles (arrow bend/end points) are for the editor only, not the picture.
@@ -21,7 +21,7 @@ export function downloadSvg(svg: SVGSVGElement, filename = 'dendrograph.svg') {
   triggerDownload(blob, filename)
 }
 
-async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob> {
+export async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob> {
   const width = Number(svg.getAttribute('width'))
   const height = Number(svg.getAttribute('height'))
   const svgBlob = new Blob([serialize(svg)], { type: 'image/svg+xml' })

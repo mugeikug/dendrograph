@@ -16,12 +16,32 @@ fn copy_gvml_to_clipboard(data: Vec<u8>) -> Result<(), String> {
   Ok(())
 }
 
-/// Not yet implemented on macOS: Word for Mac's pasteboard type for shapes hasn't been
-/// verified on a real Mac. The UI tells the user to use the .docx export instead.
-#[cfg(not(windows))]
+/// The same package under Office for Mac's pasteboard type name for it. Reported by
+/// developers who write it themselves (PowerPoint/Word for Mac 16.x); not documented
+/// by Microsoft. If Word ignores it, the UI's fallback is the .docx export.
+#[cfg(target_os = "macos")]
+const GVML_PASTEBOARD_TYPE: &str = "com.microsoft.Art--GVML-ClipFormat";
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+#[allow(unused_unsafe)]
+fn copy_gvml_to_clipboard(data: Vec<u8>) -> Result<(), String> {
+  use objc2_app_kit::NSPasteboard;
+  use objc2_foundation::{NSData, NSString};
+  let ok = unsafe {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    let bytes = NSData::with_bytes(&data);
+    let kind = NSString::from_str(GVML_PASTEBOARD_TYPE);
+    pasteboard.setData_forType(Some(&bytes), &kind)
+  };
+  if ok { Ok(()) } else { Err("クリップボードに書き込めませんでした。".into()) }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 #[tauri::command]
 fn copy_gvml_to_clipboard(_data: Vec<u8>) -> Result<(), String> {
-  Err("この環境ではWord用のコピーにまだ対応していません。".into())
+  Err("この環境ではWord用のコピーに対応していません。".into())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

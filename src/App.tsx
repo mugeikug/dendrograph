@@ -7,7 +7,7 @@ import { detectConnectors } from './core/movement'
 import type { LineStyleSpec } from './core/lineStyle'
 import { TreeCanvas, canvasSize, type Adjustments, type ArrowAdjustments, type AspectScale, type NodeAdjustment } from './render/TreeCanvas'
 import { ZoomPanViewport } from './render/ZoomPanViewport'
-import { copyPngToClipboard, downloadPng, downloadSvg } from './export/imageExport'
+import { copyPngToClipboard, downloadPng, downloadSvg, serialize, svgToPngBlob } from './export/imageExport'
 import { buildTreeShapes, layoutToOoxml } from './export/ooxml'
 import { treeShapesToGvmlPackage } from './export/gvml'
 import { treeShapesToDocx } from './export/docx'
@@ -21,7 +21,7 @@ import {
   insertOoxmlIntoWord as insertOoxmlIntoWordVsto,
   openEditorWindow,
 } from './office/vstoBridge'
-import { copyGvmlToClipboard, detectTauriHost, saveDocxFile } from './office/tauriBridge'
+import { copyGvmlToClipboard, detectTauriHost, saveDocxFile, saveImageFile } from './office/tauriBridge'
 import './App.css'
 
 const SAMPLE = `[S [NP△ the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
@@ -180,6 +180,24 @@ function App() {
       library: { ...library, entries },
       activeId: id === activeId ? entries[0].id : activeId,
     })
+  }
+
+  const handleSaveImage = async (kind: 'svg' | 'png') => {
+    const svg = svgRef.current
+    if (!svg) return
+    if (!isTauri) {
+      if (kind === 'svg') downloadSvg(svg)
+      else await downloadPng(svg)
+      return
+    }
+    try {
+      const data =
+        kind === 'svg' ? new TextEncoder().encode(serialize(svg)) : new Uint8Array(await (await svgToPngBlob(svg)).arrayBuffer())
+      if (await saveImageFile(data, `${activeEntry.name || 'dendrograph'}.${kind}`, kind)) setCopyStatus('画像を保存しました。')
+    } catch (e) {
+      setCopyStatus(`保存に失敗しました: ${String(e)}`)
+    }
+    setTimeout(() => setCopyStatus(null), 3000)
   }
 
   const handleCopyImage = async () => {
@@ -465,11 +483,11 @@ function App() {
             >
               位置をすべてリセット
             </button>
-            <button type="button" onClick={() => svgRef.current && downloadSvg(svgRef.current)} disabled={!layout}>
-              SVGをダウンロード
+            <button type="button" onClick={() => handleSaveImage('svg')} disabled={!layout}>
+              {isTauri ? 'SVGで保存' : 'SVGをダウンロード'}
             </button>
-            <button type="button" onClick={() => svgRef.current && downloadPng(svgRef.current)} disabled={!layout}>
-              PNGをダウンロード
+            <button type="button" onClick={() => handleSaveImage('png')} disabled={!layout}>
+              {isTauri ? 'PNGで保存' : 'PNGをダウンロード'}
             </button>
             <button type="button" onClick={handleCopyImage} disabled={!layout}>
               画像をコピー

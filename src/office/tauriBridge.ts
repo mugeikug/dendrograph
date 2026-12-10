@@ -17,7 +17,7 @@ export function detectTauriHost(): boolean {
 }
 
 /** Puts the GVML package on the system clipboard. Rejects with a user-facing message
- *  where the platform isn't supported yet (macOS, until verified on a real Mac). */
+ *  if the platform side fails. */
 export async function copyGvmlToClipboard(gvml: Uint8Array): Promise<void> {
   await invoke('copy_gvml_to_clipboard', { data: Array.from(gvml) })
 }
@@ -27,6 +27,16 @@ export async function saveDocxFile(bytes: Uint8Array, suggestedName = 'dendrogra
   const path = await save({ defaultPath: suggestedName, filters: [{ name: 'Word 文書', extensions: ['docx'] }] })
   if (!path) return false
   await writeFile(path, bytes)
+  return true
+}
+
+/** Asks where to save, then writes an exported image (SVG text or PNG bytes). The
+ *  webview's own `<a download>` route doesn't save anything inside the app on macOS
+ *  (WKWebView), so images go through the native save dialog like everything else. */
+export async function saveImageFile(data: Uint8Array, suggestedName: string, kind: 'svg' | 'png'): Promise<boolean> {
+  const path = await save({ defaultPath: suggestedName, filters: [{ name: kind.toUpperCase() + ' 画像', extensions: [kind] }] })
+  if (!path) return false
+  await writeFile(path, data)
   return true
 }
 
