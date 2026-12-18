@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ParseError, parseLineStyles, parseTree } from './core/parser'
 import { defaultLayoutOptions, layoutTree } from './core/layout'
 import { canvasMeasureText } from './core/textWidth'
+import { renderMathToSvg } from './core/mathRender'
 import { createEntry, LibraryParseError, type TreeLibrary } from './core/library'
 import { detectConnectors } from './core/movement'
 import type { LineStyleSpec } from './core/lineStyle'
@@ -92,7 +93,7 @@ function App() {
   }, [])
 
   const { tree, layout, options, lineStyles, error } = useMemo(() => {
-    const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, branchWidthPt: activeEntry.branchWidthPt }
+    const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: activeEntry.branchWidthPt }
     try {
       const tree = parseTree(activeEntry.input)
       // `\linestyle` directives are validated by parseTree itself (it throws the same

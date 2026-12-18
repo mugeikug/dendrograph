@@ -1,6 +1,10 @@
 import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
-import { renderMathToSvg } from './mathRender'
+
+/** Size of a rendered `$...$` / `$$...$$` math segment. Pluggable, like `MeasureText`, so
+ *  that this module never pulls in MathJax: the app passes `renderMathToSvg` from
+ *  `mathRender.ts`, while the standalone core build (`src/lib.ts`) goes without. */
+export type MeasureMath = (source: string, display: boolean, fontSize: number) => { widthPx: number; heightPx: number }
 
 export interface LayoutOptions {
   fontSize: number
@@ -15,6 +19,9 @@ export interface LayoutOptions {
    *  leaves -- this is the conventional modern rendering, not a same-baseline layout. */
   triangleHeight: number
   measureText: MeasureText
+  /** Omit when math isn't supported: a math segment is then laid out as one line of
+   *  ordinary text, i.e. as its raw TeX source. */
+  measureMath?: MeasureMath
   /** Stroke width, in pt, for the tree's own branches (not movement arrows/connectors
    *  -- those default to this same width but can be overridden per-tag, see
    *  core/lineStyle.ts). */
@@ -52,14 +59,14 @@ function hasMathSegment(segments: LabelSegment[] | undefined): boolean {
   return (segments ?? []).some((s) => s.script === 'math')
 }
 
-/** A single segment's own width -- math via MathJax's rendered width, everything else
+/** A single segment's own width -- math via `measureMath`, everything else
  *  (including sub/sup, at full fontSize -- their visually-smaller rendered size was
  *  already not reflected in width even before math segments existed) via the usual
  *  `measureText`. Exported so the SVG renderer can lay out a mixed plain/math label
  *  with per-segment cursor advances that exactly match what the layout engine assumed,
  *  keeping centering consistent with the horizontal space actually reserved. */
 export function measureSegmentWidth(seg: LabelSegment, opts: LayoutOptions): number {
-  if (seg.script === 'math') return renderMathToSvg(seg.text, seg.display ?? false, opts.fontSize).widthPx
+  if (seg.script === 'math' && opts.measureMath) return opts.measureMath(seg.text, seg.display ?? false, opts.fontSize).widthPx
   return opts.measureText(seg.text, opts.fontSize)
 }
 
@@ -94,10 +101,11 @@ function measureYieldWidth(node: TreeNode, opts: LayoutOptions): number {
  *  for it (a deliberate scope limit -- the feature-structure use case this targets is
  *  overwhelmingly on node labels, not leaf yield text). */
 export function measureLabelHeight(node: TreeNode, opts: LayoutOptions): number {
+  if (!opts.measureMath) return 0
   let maxHeight = 0
   for (const seg of node.label) {
     if (seg.script !== 'math') continue
-    const h = renderMathToSvg(seg.text, seg.display ?? false, opts.fontSize).heightPx
+    const h = opts.measureMath(seg.text, seg.display ?? false, opts.fontSize).heightPx
     if (h > maxHeight) maxHeight = h
   }
   return maxHeight

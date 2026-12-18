@@ -1,0 +1,90 @@
+# dendrograph-core
+
+Dendrograph の「ブラケット記法の読み取り」と「樹形図の配置計算」だけを取り出した JavaScript ファイルです。ほかの Web ツールから読み込んで使えます。依存ライブラリはありません（数式用の MathJax も含みません）。ライセンスは [MIT](../LICENSE) です。
+
+## 読み込み方
+
+版ごとに置き場所が決まっています。公開済みの版の中身は変わりません。更新時は新しい版番号の場所に置きます。
+
+```js
+import { parseTree, layoutTree, detectConnectors, ParseError } from
+  'https://mugeikug.github.io/dendrograph/core/v0.1.0/dendrograph-core.js'
+```
+
+ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
+
+## 使い方
+
+```js
+const ctx = document.createElement('canvas').getContext('2d')
+const measureText = (text, fontSize) => {
+  ctx.font = `${fontSize}px "Times New Roman", serif` // 描画に使うフォントと揃える
+  return ctx.measureText(text).width
+}
+
+try {
+  const tree = parseTree('[S [NP△ the boy] [VP danced_{V} yesterday]]')
+  const { root, width, height, nodesByPath } = layoutTree(tree, { fontSize: 16, measureText })
+  const connectors = detectConnectors(tree)
+  // root をたどって SVG を描く
+} catch (e) {
+  if (!(e instanceof ParseError)) throw e
+  console.warn(`${e.position + 1}文字目: ${e.message}`)
+}
+```
+
+### `parseTree(input)`
+
+ブラケット記法を読み、木（`TreeNode`）を返します。記法に誤りがあると `ParseError` を投げます（戻り値ではありません）。
+
+- `message`: 日本語の説明
+- `position`: 誤りの位置。**0 から数えた**、入力文字列内の添字（JavaScript の文字列の添字と同じ数え方）
+
+`TreeNode` の内容:
+
+| 項目 | 意味 |
+|---|---|
+| `path` | 木の中での位置を表す ID（`0`、`0-1` など） |
+| `label` | ラベル。`{ text, script }` の配列。`script` は `normal` / `sub` / `sup` / `italic` / `bold` / `math` |
+| `children` | 子の配列 |
+| `isTriangle` / `triangleYield` | 三角形で省略する節点か／三角形の下に書く文字列（`label` と同じ形） |
+| `arrowTag` | 移動の印（`~tag`）の名前 |
+
+### `layoutTree(tree, options?)`
+
+各節点の位置を計算します。省略した項目には `defaultLayoutOptions` の値が使われます。
+
+戻り値の `root` と `nodesByPath` の各節点は `{ node, x, y, width, depth, children }` です。`x` は節点の中央、`y` はラベルの上端です（単位は px）。Dendrograph 本体は、次の位置に描いています（`o` は使ったオプション）。
+
+| 描くもの | y 座標 |
+|---|---|
+| ラベルのベースライン | `y + o.fontSize` |
+| 子への枝の始点、三角形の頂点 | `y + o.fontSize + o.labelGap`（ラベルが空の節点では `y`） |
+| 枝の終点 | 子の `y` |
+| 三角形の底辺（幅は `width`） | 頂点 `+ o.triangleHeight` |
+| 三角形の下の文字列のベースライン | 底辺 `+ o.fontSize` |
+
+`measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。
+
+### `detectConnectors(tree)`
+
+同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`nodesByPath.get(fromPath)` で位置が分かります。
+
+### 下付き・上付き文字を SVG で描くとき
+
+`<tspan>` には `y` ではなく `dy`（直前からのずれ）を指定してください。`text-anchor="middle"` の中で `y` を指定すると、ブラウザが文字片ごとに中央揃えをし直し、位置が崩れます。
+
+### 数式（`$...$`）
+
+数式の組版は含みません。`$...$` は `script: 'math'` の断片として読み取られ、幅は TeX のソースをそのまま書いたものとして計算されます。数式に対応する場合は、`layoutTree` のオプション `measureMath(source, display, fontSize)` に `{ widthPx, heightPx }` を返す関数を渡してください。
+
+## 不具合の報告
+
+[Issues](https://github.com/mugeikug/dendrograph/issues) へお願いします。
+
+## 新しい版の公開手順（開発者向け）
+
+1. [src/lib.ts](../src/lib.ts) の `version` を上げ、この文書の URL も直してコミットする
+2. `npm run publish:core`（公開済みの版番号なら中止される）
+3. `gh release create v<版> dist-core/dendrograph-core.js --latest=false`
+   （`--latest=false` を付けないと、導入ガイドの「最新版」リンクがデスクトップ版を指さなくなる）

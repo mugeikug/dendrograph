@@ -13,6 +13,8 @@
     "build:vsto": "tsc -b && vite build --base / --outDir dist-vsto",
     "sync:vsto": "npm run build:vsto && node -e \"require('fs').cpSync('dist-vsto','vsto/DendrographAddIn/WebAppContent',{recursive:true})\"",
     "publish:vsto": "gh-pages -d vsto/DendrographAddIn/bin/Release/app.publish -e vsto -a",
+    "build:core": "tsc -b && vite build --config vite.core.config.ts",
+    "publish:core": "npm run build:core && node scripts/publish-core.mjs",
     "dev:tauri": "vite --mode tauri --port 1420 --strictPort",
     "build:tauri-web": "tsc -b && vite build --mode tauri --base / --outDir dist-tauri --emptyOutDir",
     "tauri": "tauri"

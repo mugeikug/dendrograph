@@ -12,6 +12,7 @@ dist
 dist-ssr
 dist-vsto
 dist-vsto-spike
+dist-core
 *.local
 *.tsbuildinfo
 .env

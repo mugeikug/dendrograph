@@ -3,11 +3,12 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { parseTree } from '../core/parser'
 import { defaultLayoutOptions, layoutTree } from '../core/layout'
 import { approximateMeasureText } from '../core/textWidth'
+import { renderMathToSvg } from '../core/mathRender'
 import { buildTreeShapes } from './ooxml'
 import { shapesBounds, treeShapesToGvmlDrawing, treeShapesToGvmlPackage } from './gvml'
 import { treeShapesToDocx } from './docx'
 
-const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText, measureMath: renderMathToSvg }
 
 function shapesFor(input: string) {
   return buildTreeShapes(layoutTree(parseTree(input), opts), opts, {})

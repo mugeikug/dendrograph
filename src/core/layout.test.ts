@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { parseTree } from './parser'
 import { defaultLayoutOptions, layoutTree } from './layout'
 import { approximateMeasureText } from './textWidth'
+import { renderMathToSvg } from './mathRender'
 
-const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText, measureMath: renderMathToSvg }
 
 describe('layoutTree', () => {
   it('orders sibling leaves left-to-right matching input order', () => {

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { parseTree, parseLineStyles } from '../core/parser'
 import { defaultLayoutOptions, layoutTree } from '../core/layout'
 import { approximateMeasureText } from '../core/textWidth'
+import { renderMathToSvg } from '../core/mathRender'
 import { detectConnectors } from '../core/movement'
 import { buildTreeShapes, layoutToOoxml } from './ooxml'
 
-const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText, measureMath: renderMathToSvg }
 
 function countOccurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1
