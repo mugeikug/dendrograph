@@ -374,7 +374,9 @@ function App() {
   return (
     <div id="app-shell" className={isDialog ? 'dialog-mode' : undefined}>
       <header>
-        <h1>Dendrograph{isDialog ? '(編集ウィンドウ)' : ''}</h1>
+        <h1>
+          Dendrograph{isDialog ? '(編集ウィンドウ)' : ''} <span className="app-version">{__APP_VERSION__}</span>
+        </h1>
         <p>ラベル付き括弧記法から樹形図を自動生成します。ノードはドラッグで位置調整、ダブルクリックで個別リセットできます。</p>
       </header>
       <main>
