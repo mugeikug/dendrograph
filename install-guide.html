@@ -151,7 +151,7 @@
 
   .path-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 18px;
     margin-bottom: 56px;
   }
@@ -176,6 +176,7 @@
   }
 
   .path-card .tag {
+    flex: none;
     font-family: var(--mono);
     font-size: 11.5px;
     letter-spacing: 0.1em;
@@ -231,6 +232,9 @@
   .path-card.c .tag { color: var(--amber); }
   .path-card.c a.cta { color: var(--amber); border-bottom-color: var(--amber-line); }
   .path-card.c a.cta:hover { color: var(--amber); opacity: 0.85; }
+
+  .path-card.d { border-color: var(--line-strong); }
+  .path-card.d .tag { color: var(--ink-soft); }
 
   /* ---------- section headers ---------- */
 
@@ -427,7 +431,7 @@
   </header>
 
   <p class="lede">
-    使い方には3つの経路があります。<strong>まずはブラウザ版</strong>で試して感触を掴み、Wordへのネイティブ挿入も使いたくなったら<strong>アドインの導入</strong>に進む、という順番がおすすめです。アドインには<strong>2種類</strong>あり、ネット接続の有無で選んでください(詳しくは下の比較を参照)。どちらも導入は初回のみ少し手間がかかりますが、一度設定すれば以降はワンクリックで挿入できます。
+    使い方には4つの経路があります。<strong>まずはブラウザ版</strong>で試して感触を掴み、Wordへのネイティブ挿入も使いたくなったら<strong>アドインの導入</strong>に進む、という順番がおすすめです。アドインには<strong>2種類</strong>あり、ネット接続の有無で選んでください(詳しくは下の比較を参照)。どちらも導入は初回のみ少し手間がかかりますが、一度設定すれば以降はワンクリックで挿入できます。アドインを入れずに使いたい場合や、<strong>Macでネット接続なしに使いたい</strong>場合は、<strong>デスクトップ版</strong>をお使いください。
   </p>
 
   <div class="path-grid">
@@ -464,6 +468,17 @@
       </ul>
       <a class="cta" href="#setup-offline">下の手順に進む ↓</a>
     </div>
+    <div class="path-card d">
+      <p class="tag">Path D — デスクトップ版</p>
+      <h2>単独アプリ(Mac・Windows)</h2>
+      <p>Wordのアドインではなく、独立したアプリとして動きます。インストール後はネット接続不要。作った図は<strong>コピーしてWordに貼り付け</strong>ます。</p>
+      <ul>
+        <li>Mac・Windowsの両方に対応</li>
+        <li>Wordの設定変更が不要</li>
+        <li>貼り付けた図も個別の図形として微調整可能</li>
+      </ul>
+      <a class="cta" href="#setup-desktop">下の手順に進む ↓</a>
+    </div>
   </div>
 
   <div class="callout" style="margin: -24px 0 56px;">
@@ -471,7 +486,7 @@
       <svg viewBox="0 0 20 20" fill="none"><path d="M10 6.5v4M10 13.2h.01M2.5 16.5h15L10 2.8 2.5 16.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Path B と Path C、どちらを選べばいい?
     </div>
-    機能はまったく同じです。<strong>研究室や自宅など、安定したネット環境でいつも使う</strong>のであれば導入が簡単なPath B(オンライン版)で十分です。<strong>出張先・学会・機内など、ネットが使えない/不安定な場所でも使いたい</strong>場合はPath C(オフライン版)を選んでください。両方同時に入れても問題ありません。<strong>Macをお使いの場合はPath Bのみ</strong>が選択肢になります。
+    機能はまったく同じです。<strong>研究室や自宅など、安定したネット環境でいつも使う</strong>のであれば導入が簡単なPath B(オンライン版)で十分です。<strong>出張先・学会・機内など、ネットが使えない/不安定な場所でも使いたい</strong>場合はPath C(オフライン版)を選んでください。両方同時に入れても問題ありません。<strong>Macをお使いの場合は、Path B(オンライン版アドイン)か Path D(デスクトップ版)</strong>が選択肢になります。ネットが使えない場所でも使いたい場合は Path D を選んでください。
   </div>
 
   <section class="steps" id="setup-online">
@@ -653,6 +668,92 @@
     </div>
   </section>
 
+  <section class="steps" id="setup-desktop">
+    <div class="section-head">
+      <h2>デスクトップ版のインストール</h2>
+      <span class="sub">所要時間: 約5分・初回のみ</span>
+    </div>
+
+    <p class="os-subhead">Macをお使いの場合</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>ダウンロードしてアプリケーションフォルダに入れる</h3>
+        <ol class="sub">
+          <li><a href="https://github.com/mugeikug/dendrograph/releases/latest" target="_blank" rel="noopener">ダウンロードページ</a>を開き、「Assets」の中の <code>Dendrograph_…_universal.dmg</code> をダウンロードする</li>
+          <li>ダウンロードした <code>.dmg</code> ファイルをダブルクリックして開く</li>
+          <li>表示されたウィンドウで、Dendrograph のアイコンを「Applications(アプリケーション)」フォルダへドラッグする</li>
+        </ol>
+        <p class="note">Apple シリコン(M1以降)・Intel のどちらの Mac でも同じファイルで動きます。macOS 10.15 以降に対応しています。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>初回だけ、起動の許可を与える</h3>
+        <ol class="sub">
+          <li>「アプリケーション」フォルダの Dendrograph をダブルクリックする</li>
+          <li>「“Dendrograph”は開いていません」(または「開発元を検証できません」)と表示されたら、「完了」(または「OK」)で閉じる</li>
+          <li>アップルメニュー →「システム設定」→「プライバシーとセキュリティ」を開き、下の方へスクロールする</li>
+          <li>「“Dendrograph”は Mac を保護するためにブロックされました」の横にある「このまま開く」をクリックし、パスワード(またはTouch ID)で確認する</li>
+          <li>もう一度表示される確認で「このまま開く」をクリックする</li>
+        </ol>
+        <div class="callout">
+          <div class="head">
+            <svg viewBox="0 0 20 20" fill="none"><path d="M10 6.5v4M10 13.2h.01M2.5 16.5h15L10 2.8 2.5 16.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            この警告は何?
+          </div>
+          Apple の有料の開発者登録による署名をしていない、個人配布のアプリに共通して出るものです。一度許可すれば、次回からは普通にダブルクリックで起動できます。macOS 14 以前では、アプリを Control キーを押しながらクリック →「開く」→「開く」でも許可できます。
+        </div>
+      </div>
+    </div>
+
+    <p class="os-subhead">Windowsをお使いの場合</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>インストーラーをダウンロードして実行する</h3>
+        <ol class="sub">
+          <li><a href="https://github.com/mugeikug/dendrograph/releases/latest" target="_blank" rel="noopener">ダウンロードページ</a>を開き、「Assets」の中の <code>Dendrograph_…_x64-setup.exe</code> をダウンロードする</li>
+          <li>ダウンロードしたファイルをダブルクリックして実行する</li>
+          <li>「Windows によって PC が保護されました」と表示された場合 →「詳細情報」→「実行」をクリック</li>
+          <li>画面の案内に従ってインストールする(管理者権限は不要です)</li>
+        </ol>
+        <p class="note">インストール後は、スタートメニューの「Dendrograph」から起動できます。</p>
+      </div>
+    </div>
+
+    <p class="os-subhead">Wordに図を入れる</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>「Word用にコピー」してから貼り付ける</h3>
+        <ol class="sub">
+          <li>Dendrograph で樹形図を作り、「Word用にコピー」ボタンを押す</li>
+          <li>Word で図を入れたい位置にカーソルを置き、貼り付ける(Mac は <code>⌘V</code>、Windows は <code>Ctrl+V</code>)</li>
+        </ol>
+        <p class="note">貼り付けた図は図形のまとまり(グループ)になっていて、「グループ解除」すると線や文字を個別に動かせます。ラベルの文字サイズは、貼り付け先の文書の標準の大きさになります。必要に応じて、図全体を選択して文字サイズを変更してください。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>貼り付けられないとき: .docx を経由する</h3>
+        <ol class="sub">
+          <li>「.docxで書き出す」ボタンを押し、保存する</li>
+          <li>保存した .docx を Word で開き、図をクリックして選択し、コピーする</li>
+          <li>目的の文書に貼り付ける</li>
+        </ol>
+        <p class="note">この方法では、文字サイズも Dendrograph での設定のまま入ります。</p>
+      </div>
+    </div>
+  </section>
+
   <div class="section-head">
     <h2>うまくいかないときは</h2>
   </div>
@@ -669,7 +770,7 @@
 
   <div class="faq-item">
     <h3>「共有」タブも管理者共有も使えない</h3>
-    <p>Windows Home エディションなど、環境によってはどちらの方法も使えないことがあります。その場合は Path A のブラウザ版をご利用いただくか、ご相談ください。</p>
+    <p>Windows Home エディションなど、環境によってはどちらの方法も使えないことがあります。その場合は Path C のオフライン版か、Path D のデスクトップ版をご利用ください。</p>
   </div>
 
   <div class="faq-item">
@@ -692,6 +793,22 @@
   <div class="faq-item">
     <h3>(オフライン版)新しいバージョンが出たらどうすればいい?</h3>
     <p>オフライン版は自動更新を行わない設定にしてあります(オフラインでも起動時に待たされないようにするためです)。新しいバージョンが出た際は、改めてこのページの <code>setup.exe</code> から再インストールしてください。</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(デスクトップ版・Mac)「壊れているため開けません」と表示される</h3>
+    <p>ダウンロードしたファイルに付く「インターネットから入手した」という印が原因です。このページのリンクから入手したファイルであることを確かめたうえで、「ターミナル」(アプリケーション → ユーティリティ)を開き、次の1行を貼り付けて Return キーを押してから、もう一度開いてください。</p>
+    <p style="margin:8px 0 0"><span class="path">xattr -cr /Applications/Dendrograph.app</span></p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(デスクトップ版)「Word用にコピー」のあと、Wordで貼り付けても何も起きない</h3>
+    <p>「.docxで書き出す」で保存した .docx を Word で開き、図をコピーして貼り付けてください(上の「貼り付けられないとき」の手順)。うまくいかなかったことを知らせていただけると助かります。</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(デスクトップ版)新しいバージョンが出たらどうすればいい?</h3>
+    <p>ダウンロードページから新しいファイルをダウンロードし、同じ手順でインストールし直してください(Mac は「アプリケーション」フォルダのものを置き換え、Windows はインストーラーを実行するだけで上書きされます)。保存したリストのファイルはそのまま使えます。</p>
   </div>
 
   <footer>
