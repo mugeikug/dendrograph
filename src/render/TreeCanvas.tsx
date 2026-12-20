@@ -8,6 +8,7 @@ import { branchStyleOf } from '../core/branchStyle'
 import { dashArray, ptToPx, resolveLineStyle, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
   nodeGeometry,
+  triangleGeometry,
   branchStartY,
   treeBranches,
   resolveConnectorBendPoint,
@@ -177,6 +178,7 @@ function DraggableNode({
   const pos = resolvePos(n, adjustments, scaleX, scaleY)
   const hasLabel = n.node.label.length > 0
   const g = nodeGeometry(pos.y, opts, hasLabel)
+  const t = triangleGeometry(n, pos.y, opts, scaleY)
   const dragState = useRef<{ pointerId: number; startClientX: number; startClientY: number; startAdj: NodeAdjustment } | null>(null)
 
   const handlePointerDown = (e: ReactPointerEvent<SVGGElement>) => {
@@ -236,12 +238,12 @@ function DraggableNode({
       {n.node.isTriangle && (
         <>
           <polygon
-            points={`${pos.x},${g.triangleApexY - 6} ${pos.x - n.width / 2 - 6},${g.triangleBaseY + 2} ${pos.x + n.width / 2 + 6},${g.triangleBaseY + 2}`}
+            points={`${pos.x},${t.apexY - 6} ${pos.x - n.width / 2 - 6},${t.baseY + 2} ${pos.x + n.width / 2 + 6},${t.baseY + 2}`}
             fill="transparent"
           />
           <rect
             x={pos.x - n.width / 2 - 6}
-            y={g.triangleBaseY}
+            y={t.baseY}
             width={n.width + 12}
             height={opts.fontSize + 6}
             fill="transparent"
@@ -253,13 +255,13 @@ function DraggableNode({
         <>
           {outline.lineType !== 'none' && (
             <polygon
-              points={`${pos.x},${g.triangleApexY} ${pos.x - n.width / 2},${g.triangleBaseY} ${pos.x + n.width / 2},${g.triangleBaseY}`}
+              points={`${pos.x},${t.apexY} ${pos.x - n.width / 2},${t.baseY} ${pos.x + n.width / 2},${t.baseY}`}
               fill="none"
               {...strokeProps(outline.widthPt, outline.lineType)}
             />
           )}
           {n.node.triangleYield && (
-            <LabelText segments={n.node.triangleYield} x={pos.x} y={g.yieldTextY} fontSize={opts.fontSize} opts={opts} />
+            <LabelText segments={n.node.triangleYield} x={pos.x} y={t.yieldTextY} fontSize={opts.fontSize} opts={opts} />
           )}
         </>
       )}

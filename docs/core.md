@@ -63,7 +63,7 @@ try {
 | `branchWidthPt` | 全部の枝に共通の太さの指定（pt）。無ければ `undefined` |
 | `lineStyles` | `\linestyle` の指定（`Map`）。`resolveLineStyle(tag, lineStyles, 枝の太さpt)` で読む |
 
-縦横の比率は、`layoutTree` の結果の `x` と `y` に掛けます。文字の大きさ、`labelGap`、`triangleHeight`、三角形の幅には掛けません。
+縦横の比率は、`layoutTree` の結果の `x` と `y` に掛けます。文字の大きさ、`labelGap`、三角形の幅には掛けません。三角形の高さは、下の表のとおり行の間隔から決めます。
 
 ### `layoutTree(tree, options?)`
 
@@ -76,7 +76,7 @@ try {
 | ラベルのベースライン | `y + o.fontSize` |
 | 子への枝の始点、三角形の頂点 | `y + o.fontSize + o.labelGap`（ラベルが空の節点では `y`） |
 | 枝の終点 | 子の `y` |
-| 三角形の底辺（幅は `width`） | 頂点 `+ o.triangleHeight` |
+| 三角形の底辺（幅は `width`） | `y + o.rowHeight × 縦の比率`（`y` は比率を掛けたあとの値。次の行の高さなので、下の文字列が隣の枝の先と揃う） |
 | 三角形の下の文字列のベースライン | 底辺 `+ o.fontSize` |
 
 `measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。

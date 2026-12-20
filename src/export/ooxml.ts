@@ -6,6 +6,7 @@ import { branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
   nodeGeometry,
+  triangleGeometry,
   treeBranches,
   resolveConnectorBendPoint,
   connectorObstacles,
@@ -22,8 +23,8 @@ export interface OoxmlExportOptions {
   padding?: number
   groupName?: string
   /** Independent horizontal/vertical stretch factors (1 = 100%, unchanged), applied to
-   *  node/arrow positions only -- text box and triangle sizes stay at their normal,
-   *  undistorted size, only moving to follow their (stretched) node. */
+   *  node/arrow positions only -- text boxes stay at their normal, undistorted size,
+   *  only moving to follow their (stretched) node. Triangles span their row. */
   scaleX?: number
   scaleY?: number
 }
@@ -383,6 +384,7 @@ export function buildTreeShapes(
     }
 
     if (n.node.isTriangle) {
+      const { baseY } = triangleGeometry(n, pos.y, layoutOptions, scaleY)
       const { widthPt, lineType } = branchStyleOf(n.node, 0, layoutOptions.branchWidthPt)
       if (lineType !== 'none') shapes.push({
         kind: 'triangle',
@@ -394,7 +396,7 @@ export function buildTreeShapes(
         // `childEdgeY`, or the triangle pokes up above its sisters' branches.
         y: emu(edgeStartY),
         w: emuSize(n.width),
-        h: emuSize(g.triangleBaseY - edgeStartY),
+        h: emuSize(Math.max(baseY - edgeStartY, 1)),
         strokeWidthEmu: strokeEmu(widthPt),
         lineType,
       })
@@ -405,7 +407,7 @@ export function buildTreeShapes(
           name: 'Yield',
           segments: n.node.triangleYield,
           x: emu(pos.x - n.width / 2),
-          y: emu(g.triangleBaseY),
+          y: emu(baseY),
           w: emuSize(n.width),
           h: emuSize(layoutOptions.fontSize * 1.5),
         })

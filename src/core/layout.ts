@@ -15,9 +15,9 @@ export interface LayoutOptions {
   minNodeWidth: number
   /** Gap between a node's label baseline and whatever hangs below it (children edges, or a triangle). */
   labelGap: number
-  /** Fixed apex-to-base height of a triangle. The triangle (and its yield text) hang
-   *  below the shared terminal-row label line, so they may extend past plain sibling
-   *  leaves -- this is the conventional modern rendering, not a same-baseline layout. */
+  /** Nominal apex-to-base height of a triangle, used only to reserve room for it. The
+   *  triangle is drawn down to the next row (see `LayoutNode.rowBelow`), so that its
+   *  yield text lines up with the nodes there. */
   triangleHeight: number
   measureText: MeasureText
   /** Omit when math isn't supported: a math segment is then laid out as one line of
@@ -46,6 +46,8 @@ export interface LayoutNode {
   y: number
   width: number
   depth: number
+  /** Distance from this row down to the next one (also where nothing is on it). */
+  rowBelow: number
   children: LayoutNode[]
 }
 
@@ -293,6 +295,7 @@ function toLayoutNode(
     y: rowY[depth],
     width: local.width,
     depth,
+    rowBelow: rowY[depth + 1] - rowY[depth],
     children: local.children.map((c) => toLayoutNode(c, depth + 1, offsetX, opts, rowY, nodesByPath)),
   }
   nodesByPath.set(local.node.path, ln)
@@ -314,7 +317,7 @@ function computeRowY(tree: TreeNode, opts: LayoutOptions): number[] {
     if (depth > maxDepth) maxDepth = depth
     const labelHeight = measureLabelHeight(node, opts)
     if (labelHeight > 0) {
-      const needed = labelHeight + opts.labelGap + opts.fontSize * 0.5
+      const needed = labelHeight + opts.labelGap + opts.fontSize * (node.isTriangle ? 1 : 0.5)
       if (needed > (extraBelow[depth] ?? 0)) extraBelow[depth] = needed
     }
     for (const child of node.children) walk(child, depth + 1)
@@ -322,7 +325,8 @@ function computeRowY(tree: TreeNode, opts: LayoutOptions): number[] {
   walk(tree, 0)
 
   const rowY: number[] = [0]
-  for (let d = 1; d <= maxDepth; d++) {
+  // One row past the deepest node: a triangle there still reaches down to it.
+  for (let d = 1; d <= maxDepth + 1; d++) {
     rowY[d] = rowY[d - 1] + Math.max(opts.rowHeight, extraBelow[d - 1] ?? 0)
   }
   return rowY
@@ -354,7 +358,7 @@ export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {})
     const mathHeight = measureLabelHeight(n.node, opts)
     const labelBottom = mathHeight > 0 ? n.y + mathHeight : n.y + opts.fontSize
     const extent = n.node.isTriangle
-      ? labelBottom + opts.labelGap + opts.triangleHeight + opts.fontSize * 1.3
+      ? Math.max(labelBottom + opts.labelGap + opts.triangleHeight, n.y + n.rowBelow) + opts.fontSize * 1.3
       : labelBottom + opts.fontSize * 0.3
     if (extent > height) height = extent
   }

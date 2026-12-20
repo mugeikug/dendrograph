@@ -84,7 +84,7 @@ describe('layoutToOoxml', () => {
   })
 
   describe('aspect-ratio scale', () => {
-    it('stretches node/edge positions vertically but leaves text-box and triangle sizes untouched', () => {
+    it('stretches node/edge positions vertically but leaves text-box sizes untouched', () => {
       const tree = parseTree('[S [NP△ the man] [VP runs]]')
       const layout = layoutTree(tree, opts)
       const unscaled = layoutToOoxml(layout, opts, {})
@@ -99,9 +99,18 @@ describe('layoutToOoxml', () => {
       const textBoxSizes = (xml: string) => [...xml.matchAll(/<a:ext cx="(\d+)" cy="(\d+)"\/>\s*<\/a:xfrm>\s*<a:prstGeom prst="rect"/g)].map((m) => `${m[1]}x${m[2]}`)
       expect(textBoxSizes(scaled)).toEqual(textBoxSizes(unscaled))
 
-      // ...and the triangle keeps its own height too (only its position moves).
-      const triangleSize = (xml: string) => xml.match(/<a:ext cx="(\d+)" cy="(\d+)"\/>\s*<\/a:xfrm>\s*<a:prstGeom prst="triangle"/)
-      expect(triangleSize(scaled)![2]).toBe(triangleSize(unscaled)![2])
+    })
+
+    it.each([0.67, 1, 2])('puts a triangle\'s yield level with the sister\'s children at height x%s', (scaleY) => {
+      const layout = layoutTree(parseTree("[TP [NP! John] [T' T vP]]"), opts)
+      const { shapes } = buildTreeShapes(layout, opts, {}, [], new Map(), {}, { scaleY })
+      const text = (t: string) => {
+        const s = shapes.find((s) => s.kind === 'text' && s.segments[0].text === t)
+        return s?.kind === 'text' ? s.y : NaN
+      }
+      expect(text('John')).toBe(text('T'))
+      const triangle = shapes.find((s) => s.kind === 'triangle')!
+      expect(triangle.kind === 'triangle' && triangle.y + triangle.h).toBeCloseTo(text('T'), -1)
     })
   })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultLayoutOptions, layoutTree, type LayoutNode } from '../core/layout'
 import { parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
-import { arrowAnchor, arrowEndKey, clearBendPoint, connectorEnds, connectorObstacles, defaultArrowControlPoint, defaultElbowBusPoint, nodeGeometry, resolveArrowControlPoint, resolveConnectorBendPoint } from './geometry'
+import { arrowAnchor, arrowEndKey, clearBendPoint, connectorEnds, connectorObstacles, defaultArrowControlPoint, defaultElbowBusPoint, nodeGeometry, triangleGeometry, resolveArrowControlPoint, resolveConnectorBendPoint } from './geometry'
 
 describe('nodeGeometry', () => {
   it('places the label a fontSize below topY and the child-edge start below that, by default', () => {
@@ -16,6 +16,26 @@ describe('nodeGeometry', () => {
     expect(g.labelY).toBe(100)
     expect(g.childEdgeY).toBe(100)
     expect(g.topY).toBe(100)
+  })
+})
+
+describe('triangleGeometry', () => {
+  const layout = layoutTree(parseTree("[TP [NP! John] [T' T vP]]"), defaultLayoutOptions)
+  const np = layout.root.children[0]
+  const t = layout.root.children[1].children[0]
+
+  it.each([0.5, 0.67, 1, 1.5])('lines the yield up with the next row at height x%s', (s) => {
+    const g = triangleGeometry(np, np.y * s, defaultLayoutOptions, s)
+    expect(g.baseY).toBeCloseTo(t.y * s, 5)
+    expect(g.yieldTextY).toBeCloseTo(nodeGeometry(t.y * s, defaultLayoutOptions).labelY, 5)
+    expect(g.baseY).toBeGreaterThan(g.apexY)
+  })
+
+  it('never turns the triangle upside down, and works on the last row', () => {
+    const { root } = layoutTree(parseTree('[NP! John]'), defaultLayoutOptions)
+    expect(root.rowBelow).toBe(defaultLayoutOptions.rowHeight)
+    const g = triangleGeometry(root, 0, defaultLayoutOptions, 0.1)
+    expect(g.baseY).toBeGreaterThan(g.apexY)
   })
 })
 

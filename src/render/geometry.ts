@@ -34,7 +34,7 @@ export function resolvePos(n: LayoutNode, adjustments: Adjustments, scaleX = 1, 
 }
 
 /** Vertical breakdown from a (possibly manually-adjusted) top-y: the label sits on a
- *  shared row, and only a triangle's body + yield text hang further down from there.
+ *  shared row (see `triangleGeometry` for what hangs below a triangle node's label).
  *  An unlabeled node (hasLabel=false) has no row of its own: the incoming edge from
  *  its parent and its own outgoing edges to children all meet at exactly `topY`. */
 export function nodeGeometry(topY: number, opts: LayoutOptions, hasLabel = true) {
@@ -44,9 +44,6 @@ export function nodeGeometry(topY: number, opts: LayoutOptions, hasLabel = true)
     topY,
     labelY,
     childEdgeY,
-    triangleApexY: childEdgeY,
-    triangleBaseY: childEdgeY + opts.triangleHeight,
-    yieldTextY: childEdgeY + opts.triangleHeight + opts.fontSize,
   }
 }
 
@@ -60,6 +57,19 @@ export function branchStartY(n: LayoutNode, topY: number, opts: LayoutOptions): 
   const mathHeight = measureLabelHeight(n.node, opts)
   return mathHeight > 0 ? Math.max(childEdgeY, topY + mathHeight + opts.labelGap) : childEdgeY
 }
+
+/** A triangle's apex, base and yield baseline, given its node's (resolved) top y. The base
+ *  sits where the next row begins, i.e. where the branches of the same row end, so the
+ *  yield lines up with the nodes of that row whatever the height scale is. */
+export function triangleGeometry(n: LayoutNode, topY: number, opts: LayoutOptions, scaleY = 1) {
+  const apexY = branchStartY(n, topY, opts)
+  const baseY = Math.max(topY + n.rowBelow * scaleY, apexY + MIN_TRIANGLE_HEIGHT)
+  return { apexY, baseY, yieldTextY: baseY + opts.fontSize }
+}
+
+/** Keeps a triangle pointing downward-open when the tree is squashed so far that the rows
+ *  leave no room between label and yield. */
+const MIN_TRIANGLE_HEIGHT = 4
 
 /** The branches to draw (see `branchLines`); a node the user has dragged stays a bend. */
 export function treeBranches(layout: LayoutResult, adjustments: Adjustments, opts: LayoutOptions): BranchLine[] {
@@ -107,7 +117,10 @@ export function arrowAnchor(
     right = Math.max(right, r)
     if (d.children.length === 0) {
       let b = hasLabel ? Math.max(g.labelY, pos.y + measureLabelHeight(d.node, opts)) : pos.y
-      if (d.node.isTriangle) b = d.node.triangleYield ? g.yieldTextY : g.triangleBaseY
+      if (d.node.isTriangle) {
+        const t = triangleGeometry(d, pos.y, opts, scaleY)
+        b = d.node.triangleYield ? t.yieldTextY : t.baseY
+      }
       terminals.push({ left: l, right: r, bottom: b })
     }
     d.children.forEach(visit)
@@ -250,11 +263,12 @@ export function connectorObstacles(
       boxes.push(box)
     }
     if (n.node.isTriangle) {
-      const apex = { x: pos.x, y: g.triangleApexY }
-      const bl = { x: pos.x - n.width / 2, y: g.triangleBaseY }
-      const br = { x: pos.x + n.width / 2, y: g.triangleBaseY }
+      const t = triangleGeometry(n, pos.y, opts, scaleY)
+      const apex = { x: pos.x, y: t.apexY }
+      const bl = { x: pos.x - n.width / 2, y: t.baseY }
+      const br = { x: pos.x + n.width / 2, y: t.baseY }
       if (branchStyleOf(n.node, 0, opts.branchWidthPt).lineType !== 'none') segments.push({ a: apex, b: bl }, { a: apex, b: br }, { a: bl, b: br })
-      if (n.node.triangleYield) boxes.push(textBox(pos.x, n.width, g.yieldTextY))
+      if (n.node.triangleYield) boxes.push(textBox(pos.x, n.width, t.yieldTextY))
     }
   }
   for (const { from, to } of treeBranches(layout, adjustments, opts)) {
