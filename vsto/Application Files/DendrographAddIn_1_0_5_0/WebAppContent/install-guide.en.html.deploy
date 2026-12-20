@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dendrograph Installation Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #f3f4ef;
+    --paper-raised: #ffffff;
+    --ink: #1c231f;
+    --ink-soft: #4b564f;
+    --ink-faint: #7c877f;
+    --pine: #2f5d46;
+    --pine-strong: #234a37;
+    --pine-soft: #e4ede7;
+    --amber: #92621f;
+    --amber-soft: #f5e8d3;
+    --amber-line: #dcb877;
+    --line: rgba(28, 35, 31, 0.14);
+    --line-strong: rgba(28, 35, 31, 0.28);
+    --shadow: 0 1px 2px rgba(28, 35, 31, 0.05), 0 8px 24px rgba(28, 35, 31, 0.06);
+    --radius: 14px;
+    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+    --serif: 'Fraunces', 'Yu Mincho', serif;
+    --sans: 'Work Sans', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #131a16;
+      --paper-raised: #1b2420;
+      --ink: #eceee8;
+      --ink-soft: #b7c0ba;
+      --ink-faint: #7f8b83;
+      --pine: #7fc29c;
+      --pine-strong: #9bd4b4;
+      --pine-soft: rgba(127, 194, 156, 0.13);
+      --amber: #e0b063;
+      --amber-soft: rgba(224, 176, 99, 0.13);
+      --amber-line: rgba(224, 176, 99, 0.4);
+      --line: rgba(236, 237, 231, 0.14);
+      --line-strong: rgba(236, 237, 231, 0.26);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #131a16;
+    --paper-raised: #1b2420;
+    --ink: #eceee8;
+    --ink-soft: #b7c0ba;
+    --ink-faint: #7f8b83;
+    --pine: #7fc29c;
+    --pine-strong: #9bd4b4;
+    --pine-soft: rgba(127, 194, 156, 0.13);
+    --amber: #e0b063;
+    --amber-soft: rgba(224, 176, 99, 0.13);
+    --amber-line: rgba(224, 176, 99, 0.4);
+    --line: rgba(236, 237, 231, 0.14);
+    --line-strong: rgba(236, 237, 231, 0.26);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 56px 24px 120px;
+  }
+
+  /* ---------- header ---------- */
+
+  header.hero {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    margin-bottom: 12px;
+  }
+
+  .tree-mark {
+    flex: none;
+    width: 88px;
+    height: 88px;
+  }
+
+  .tree-mark text {
+    font-family: var(--serif);
+    fill: var(--ink);
+  }
+
+  .tree-mark line {
+    stroke: var(--ink-soft);
+    stroke-width: 1.4;
+  }
+
+  .hero-text .eyebrow {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pine);
+    margin: 0 0 6px;
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(30px, 4.4vw, 40px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 6px;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  .hero-text p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 16px;
+    max-width: 46ch;
+  }
+
+  .lede {
+    margin: 28px 0 44px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-soft);
+    font-size: 16.5px;
+    max-width: 62ch;
+  }
+
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- path cards ---------- */
+
+  .path-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    margin-bottom: 56px;
+  }
+
+  @media (max-width: 860px) {
+    .path-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (max-width: 620px) {
+    .path-grid { grid-template-columns: 1fr; }
+    header.hero { flex-direction: column; align-items: flex-start; gap: 16px; }
+  }
+
+  .path-card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px 24px 22px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .path-card .tag {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 10px;
+  }
+
+  .path-card h2 {
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 10px;
+    color: var(--ink);
+  }
+
+  .path-card p {
+    margin: 0 0 14px;
+    color: var(--ink-soft);
+    font-size: 14.5px;
+    flex: 1;
+  }
+
+  .path-card ul {
+    margin: 0 0 16px;
+    padding-left: 18px;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .path-card li { margin-bottom: 4px; }
+
+  .path-card a.cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    font-weight: 600;
+    font-size: 14.5px;
+    color: var(--pine-strong);
+    text-decoration: none;
+    border-bottom: 1.5px solid var(--pine);
+    padding-bottom: 1px;
+  }
+
+  .path-card a.cta:hover { color: var(--pine); }
+  .path-card a.cta:focus-visible { outline: 2px solid var(--pine); outline-offset: 3px; border-radius: 2px; }
+
+  .path-card.b { border-color: var(--pine); }
+  .path-card.b .tag { color: var(--pine-strong); }
+
+  .path-card.c { border-color: var(--amber-line); }
+  .path-card.c .tag { color: var(--amber); }
+  .path-card.c a.cta { color: var(--amber); border-bottom-color: var(--amber-line); }
+  .path-card.c a.cta:hover { color: var(--amber); opacity: 0.85; }
+
+  /* ---------- section headers ---------- */
+
+  section.steps { margin-top: 8px; }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 56px 0 22px;
+  }
+
+  .section-head h2 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 24px;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .section-head .sub {
+    font-size: 13.5px;
+    color: var(--ink-faint);
+    font-family: var(--mono);
+  }
+
+  /* ---------- OS sub-heading ---------- */
+
+  .os-subhead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 36px 0 4px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pine-strong);
+  }
+
+  .os-subhead:first-of-type { margin-top: 8px; }
+
+  .os-subhead::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+
+  /* ---------- numbered steps ---------- */
+
+  .step {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 18px;
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .step:last-child { border-bottom: 1px solid var(--line); }
+
+  .step .num {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 22px;
+    color: var(--pine);
+    line-height: 1.4;
+  }
+
+  .step h3 {
+    font-size: 16.5px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+
+  .step ol.sub {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14.5px;
+    color: var(--ink-soft);
+  }
+
+  .step ol.sub li { margin-bottom: 7px; }
+  .step ol.sub li:last-child { margin-bottom: 0; }
+
+  .step p.note {
+    margin: 10px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+  }
+
+  code, .path {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--pine-soft);
+    color: var(--pine-strong);
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+    word-break: break-all;
+  }
+
+  a { color: var(--pine-strong); }
+  a:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  /* ---------- callouts ---------- */
+
+  .callout {
+    margin: 14px 0 0;
+    padding: 14px 16px;
+    border: 1px solid var(--amber-line);
+    background: var(--amber-soft);
+    border-radius: 10px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  .callout .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--amber);
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .callout .head svg { flex: none; width: 15px; height: 15px; }
+
+  /* ---------- faq ---------- */
+
+  .faq-item {
+    padding: 18px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .faq-item:last-child { border-bottom: 1px solid var(--line); }
+
+  .faq-item h3 {
+    font-size: 15.5px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    color: var(--ink);
+  }
+
+  .faq-item p {
+    margin: 0;
+    font-size: 14.5px;
+    color: var(--ink-soft);
+  }
+
+  /* ---------- footer ---------- */
+
+  footer {
+    margin-top: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-faint);
+  }
+
+  footer .wordmark {
+    font-family: var(--serif);
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <svg class="tree-mark" viewBox="0 0 88 88" aria-hidden="true">
+      <line x1="44" y1="18" x2="20" y2="46"></line>
+      <line x1="44" y1="18" x2="68" y2="46"></line>
+      <line x1="20" y1="52" x2="10" y2="72"></line>
+      <line x1="20" y1="52" x2="30" y2="72"></line>
+      <text x="44" y="14" font-size="13" text-anchor="middle">CP</text>
+      <text x="20" y="50" font-size="12" text-anchor="middle">DP</text>
+      <text x="68" y="50" font-size="12" text-anchor="middle">C'</text>
+      <text x="10" y="80" font-size="11" text-anchor="middle">D</text>
+      <text x="30" y="80" font-size="11" text-anchor="middle">NP</text>
+    </svg>
+    <div class="hero-text">
+      <p class="eyebrow">Installation guide · <a href="install-guide.html" lang="ja">日本語</a></p>
+      <h1>Getting started with Dendrograph</h1>
+      <p>Dendrograph draws syntax trees automatically from bracket notation and inserts them into Word as editable shapes.</p>
+    </div>
+  </header>
+
+  <p class="lede">
+    There are three ways to use it. We suggest trying the <strong>browser version first</strong>, then <strong>installing the add-in</strong> if you want to insert trees directly into Word. There are <strong>two add-ins</strong>; choose between them according to whether you will have an internet connection (see the comparison below). Each takes a little setup the first time, but after that you can insert a tree with one click. If the app opens in Japanese, click “English” at the top right.
+  </p>
+
+  <div class="path-grid">
+    <div class="path-card a">
+      <p class="tag">Path A — Try it now</p>
+      <h2>Browser version</h2>
+      <p>Nothing to install. Just open the link to create and adjust trees and export them as images or LaTeX code.</p>
+      <ul>
+        <li>Instant preview from bracket notation</li>
+        <li>Download as SVG / PNG</li>
+        <li>Copy forest (LaTeX) code</li>
+      </ul>
+      <a class="cta" href="https://mugeikug.github.io/dendrograph/" target="_blank" rel="noopener">Open the app →</a>
+    </div>
+    <div class="path-card b">
+      <p class="tag">Path B — Online edition</p>
+      <h2>Word add-in</h2>
+      <p>Inserts trees straight into your document as editable shapes from a Word task pane. Needs an internet connection each time you use it. Works on both Windows and Mac.</p>
+      <ul>
+        <li>Runs on both Windows and Mac</li>
+        <li>Each part stays adjustable as a separate shape after insertion</li>
+        <li>Needs a connection whenever the task pane is opened</li>
+      </ul>
+      <a class="cta" href="#setup-online">Go to the steps below ↓</a>
+    </div>
+    <div class="path-card c">
+      <p class="tag">Path C — Offline edition</p>
+      <h2>Word add-in (VSTO)</h2>
+      <p>Works completely offline once installed. <strong>Windows only</strong> (the technology is not available on Mac). Recommended for planes, travel and other places with an unreliable connection.</p>
+      <ul>
+        <li>No internet connection needed in use</li>
+        <li>Security warnings to approve once, during installation</li>
+        <li>Same Word insertion and editing features as Path B</li>
+      </ul>
+      <a class="cta" href="#setup-offline">Go to the steps below ↓</a>
+    </div>
+  </div>
+
+  <div class="callout" style="margin: -24px 0 56px;">
+    <div class="head">
+      <svg viewBox="0 0 20 20" fill="none"><path d="M10 6.5v4M10 13.2h.01M2.5 16.5h15L10 2.8 2.5 16.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Path B or Path C: which should I choose?
+    </div>
+    Their features are the same. If you <strong>always work somewhere with a stable connection</strong>, such as your office or home, Path B (online) is enough. If you also want to work <strong>where the connection is missing or unreliable</strong>, such as at conferences or on a plane, choose Path C (offline). <strong>On a Mac, Path B is the only add-in available.</strong>
+  </div>
+
+  <section class="steps" id="setup-online">
+    <div class="section-head">
+      <h2>Setting up the Word add-in (online edition)</h2>
+      <span class="sub">About 10 minutes, first time only</span>
+    </div>
+
+    <p class="os-subhead">On Windows</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>Create and share a folder</h3>
+        <ol class="sub">
+          <li>Create a new folder anywhere you like (for example <span class="path">C:\DendrographAddin</span>)</li>
+          <li>Right-click the folder → Properties → Sharing tab → Share button</li>
+          <li>Add your own user name, set the permission level to Read/Write, and click Share</li>
+          <li>Note the network path shown (for example <span class="path">\\PCNAME\DendrographAddin</span>)</li>
+        </ol>
+        <div class="callout">
+          <div class="head">
+            <svg viewBox="0 0 20 20" fill="none"><path d="M10 6.5v4M10 13.2h.01M2.5 16.5h15L10 2.8 2.5 16.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            If there is no Sharing tab
+          </div>
+          From step 2 onwards, use the following path in place of the shared path. (This is your PC's built-in administrative share; your account must be an administrator of the PC.)
+          <p style="margin:8px 0 0"><span class="path">\\localhost\c$\DendrographAddin</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>Download manifest.xml into the folder</h3>
+        <ol class="sub">
+          <li>Save <a href="https://mugeikug.github.io/dendrograph/manifest.xml" target="_blank" rel="noopener">manifest.xml</a> in the folder from step 1, without changing its name</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <h3>Register the folder in Word as a trusted catalog</h3>
+        <ol class="sub">
+          <li>In Word, choose File → Options</li>
+          <li>Trust Center → Trust Center Settings button</li>
+          <li>Select Trusted Add-in Catalogs</li>
+          <li>Enter the path from step 1 in the Catalog Url box → Add catalog</li>
+          <li>Tick Show in Menu for the new entry and click OK</li>
+          <li>Click OK again to close the Options window</li>
+          <li>Quit Word completely (close every window)</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <div>
+        <h3>Clear the add-in cache</h3>
+        <ol class="sub">
+          <li>Make sure Word is completely closed</li>
+          <li>Type the following in the File Explorer address bar and press Enter</li>
+        </ol>
+        <p style="margin:10px 0 0"><span class="path">%LOCALAPPDATA%\Microsoft\Office\16.0\Wef</span></p>
+        <p class="note">Delete everything inside the folder that opens. If you have tried other add-ins before, skipping this step can leave Word showing an out-of-date state.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">5</div>
+      <div>
+        <h3>Load the add-in in Word</h3>
+        <ol class="sub">
+          <li>Start Word</li>
+          <li>Home tab → Add-ins → Advanced</li>
+          <li>Select the SHARED FOLDER tab at the top of the dialog</li>
+          <li>Select Dendrograph and click Add</li>
+        </ol>
+        <p class="note">Setup is complete when a Dendrograph tab appears on the ribbon. You do not need to repeat these steps; from now on you can open the task pane directly.</p>
+      </div>
+    </div>
+
+    <p class="os-subhead">On a Mac</p>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>Download manifest.xml</h3>
+        <ol class="sub">
+          <li>Download <a href="https://mugeikug.github.io/dendrograph/manifest.xml" target="_blank" rel="noopener">manifest.xml</a> (do not change the file name)</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>Put it in the add-in folder</h3>
+        <ol class="sub">
+          <li>In Finder, press <code>Cmd+Shift+G</code> to open the Go to Folder dialog</li>
+          <li>Enter the following path, replacing “username” with your own user name</li>
+        </ol>
+        <p style="margin:10px 0 0"><span class="path">/Users/username/Library/Containers/com.microsoft.Word/Data/Documents/wef</span></p>
+        <p class="note">If the <code>wef</code> folder does not exist, create it. Put the downloaded <code>manifest.xml</code> in this folder.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <h3>Load the add-in in Word</h3>
+        <ol class="sub">
+          <li>Start Word (restart it if it is already open)</li>
+          <li>Open any document</li>
+          <li>Home tab → Add-ins</li>
+          <li>Choose Dendrograph from the list</li>
+        </ol>
+        <p class="note">Setup is complete when the task pane shows the input box and the preview.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps" id="setup-offline">
+    <div class="section-head">
+      <h2>Setting up the Word add-in (offline edition)</h2>
+      <span class="sub">About 5 minutes, first time only (downloading and installing do need an internet connection)</span>
+    </div>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>Download and run the installer</h3>
+        <ol class="sub">
+          <li>Download <a href="https://mugeikug.github.io/dendrograph/vsto/setup.exe" target="_blank" rel="noopener">setup.exe</a></li>
+          <li>Double-click the downloaded file to run it</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>Approve the security warnings, if any</h3>
+        <p style="margin:0 0 10px; font-size:14.5px; color:var(--ink-soft);">Because this tool is distributed by an individual, Windows may show two kinds of warning. Please read them before you continue.</p>
+        <ol class="sub">
+          <li>If you see “Windows protected your PC” → click More info → Run anyway</li>
+          <li>If you are told that the publisher cannot be verified and asked whether to install → click Install</li>
+        </ol>
+        <div class="callout">
+          <div class="head">
+            <svg viewBox="0 0 20 20" fill="none"><path d="M10 6.5v4M10 13.2h.01M2.5 16.5h15L10 2.8 2.5 16.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            What are these warnings?
+          </div>
+          They are common to tools distributed on a small scale without a paid commercial certificate and are not specific to Dendrograph. Only continue if you downloaded the file directly from the link on this page.
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <h3>Required components are installed automatically</h3>
+        <p class="note" style="margin-top:0;">If .NET Framework or the VSTO Runtime is missing, it is downloaded and installed at this point, which can take a few minutes. If you already have them, this screen does not appear.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <div>
+        <h3>Check in Word</h3>
+        <ol class="sub">
+          <li>Word starts automatically after installation (if it does not, open it yourself)</li>
+          <li>Setup is complete if there is a Dendrograph tab on the ribbon</li>
+        </ol>
+        <p class="note">From now on the add-in works without an internet connection. Open the task pane with the Insert Tree button (「樹形図を挿入」 if Windows is set to Japanese).</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <h2>Troubleshooting</h2>
+  </div>
+
+  <div class="faq-item">
+    <h3>Nothing appears on the SHARED FOLDER tab</h3>
+    <p>Check that you cleared the cache in step 4. If that does not help, check that the path from step 1 matches the one you registered in step 3, and that <code>manifest.xml</code> really is in the folder.</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>The task pane is blank or shows an error</h3>
+    <p>Remove the add-in and repeat steps 4 and 5. If the problem remains, check that your network (a campus proxy, for example) is not blocking <code>mugeikug.github.io</code>.</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>Neither the Sharing tab nor the administrative share works</h3>
+    <p>On some systems, such as Windows Home, neither method may be available. In that case, please use the browser version (Path A) or the offline edition (Path C).</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(Mac) Dendrograph is not in the Add-ins list</h3>
+    <p>Check that manifest.xml is in the right folder and that its name has not changed. If it still does not appear, quit Word completely and open it again.</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(Mac) The task pane is blank or does not update</h3>
+    <p>Click inside the task pane and press <code>Ctrl+F5</code> to reload it. If that does not help, choose Clear Web Cache from the personality menu at the top right of the task pane. If the problem remains, quit Word completely, delete the contents of the following two folders, and restart Word. (They are hidden; press <code>Cmd+Shift+.</code> in Finder to show them.) This also removes your setup, so start again from step 1.</p>
+    <p style="margin:8px 0 0"><span class="path">~/Library/Containers/com.Microsoft.OsfWebHost/Data/</span></p>
+    <p style="margin:6px 0 0"><span class="path">~/Library/Containers/com.microsoft.Word/Data/Documents/wef</span></p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(Offline edition) No Dendrograph tab on the ribbon after installation</h3>
+    <p>Close Word completely and open it again. If the tab is still missing, check whether Dendrograph is listed under File → Options → Add-ins. If it is among the Disabled Items, select it and enable it.</p>
+  </div>
+
+  <div class="faq-item">
+    <h3>(Offline edition) What do I do when a new version comes out?</h3>
+    <p>The offline edition does not update itself, so that it never keeps you waiting at startup when you are offline. To update, run <code>setup.exe</code> from this page again.</p>
+  </div>
+
+  <footer>
+    <span class="wordmark">Dendrograph</span>
+    <span>See also the <a href="notation-guide.en.html">notation guide</a> (how to write bracket notation). Comments and suggestions are welcome.</span>
+  </footer>
+
+</div>
+</body>
+</html>
