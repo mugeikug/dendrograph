@@ -3,6 +3,7 @@
 // control embedded directly in a .NET custom task pane: the page is served from a local
 // folder via SetVirtualHostNameToFolderMapping (no network dependency at all), and the only
 // way to talk to the native host is WebView2's postMessage/addEventListener pair.
+import { getLang, tr } from '../i18n'
 import type { EditorState } from './dialogState'
 
 interface WebView2MessageEvent {
@@ -64,19 +65,19 @@ function ensureListener(): void {
  *  it and read other fields off the reply instead. */
 function sendRpc(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const wv = webview()
-  if (!wv) return Promise.reject(new Error('VSTOホストに接続できません(VSTO版アドインのタスクペイン以外では使用できません)'))
+  if (!wv) return Promise.reject(new Error(tr('VSTOホストに接続できません(VSTO版アドインのタスクペイン以外では使用できません)', 'Cannot reach the add-in (only available in the offline add-in’s task pane)')))
   ensureListener()
   const requestId = nextRequestId++
   const result = new Promise<Record<string, unknown>>((resolve, reject) => {
     pendingRequests.set(requestId, { resolve, reject })
   })
-  wv.postMessage(JSON.stringify({ ...payload, requestId }))
+  wv.postMessage(JSON.stringify({ ...payload, lang: getLang(), requestId }))
   return result
 }
 
 export async function insertOoxmlIntoWord(ooxml: string): Promise<void> {
   const reply = await sendRpc({ type: 'insertOoxml', ooxml })
-  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? '不明なエラー')
+  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? tr('不明なエラー', 'Unknown error'))
 }
 
 /** Called from the task pane: asks the .NET host to open a second native window with its
@@ -120,7 +121,7 @@ export interface VstoFileResult {
 export async function openLibraryFileVsto(): Promise<(VstoFileResult & { text: string }) | null> {
   const reply = await sendRpc({ type: 'openLibrary' })
   if (reply.canceled) return null
-  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? '読み込みに失敗しました')
+  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? tr('読み込みに失敗しました', 'Could not open the file'))
   return { path: reply.path as string, name: reply.name as string, text: reply.text as string }
 }
 
@@ -129,12 +130,12 @@ export async function openLibraryFileVsto(): Promise<(VstoFileResult & { text: s
 export async function saveLibraryFileAsVsto(text: string, suggestedName: string): Promise<VstoFileResult | null> {
   const reply = await sendRpc({ type: 'saveLibraryAs', text, suggestedName })
   if (reply.canceled) return null
-  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? '保存に失敗しました')
+  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? tr('保存に失敗しました', 'Could not save the file'))
   return { path: reply.path as string, name: reply.name as string }
 }
 
 /** Writes `text` directly to a previously chosen path, with no dialog. */
 export async function saveLibraryFileToPathVsto(path: string, text: string): Promise<void> {
   const reply = await sendRpc({ type: 'saveLibraryToPath', path, text })
-  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? '保存に失敗しました')
+  if (!reply.ok) throw new Error((reply.error as string | undefined) ?? tr('保存に失敗しました', 'Could not save the file'))
 }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { buildDialogUrl, readDialogSize, type EditorState } from './dialogState'
 
 export { isDialogWindow, readInitialStateFromUrl, type EditorState } from './dialogState'
@@ -46,7 +47,7 @@ export async function detectWordHost(timeoutMs = 2000): Promise<boolean> {
 }
 
 export async function insertOoxmlIntoWord(ooxml: string): Promise<void> {
-  if (!window.Word) throw new Error('Word JavaScript API が利用できません(Word上で実行されていません)')
+  if (!window.Word) throw new Error(tr('Word JavaScript API が利用できません(Word上で実行されていません)', 'The Word JavaScript API is not available (not running inside Word)'))
   await window.Word.run(async (context) => {
     context.document.body.insertOoxml(ooxml, window.Word!.InsertLocation.end)
     await context.sync()

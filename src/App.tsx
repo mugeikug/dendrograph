@@ -15,14 +15,15 @@ import { treeShapesToDocx } from './export/docx'
 import { treeToForestCode } from './export/forest'
 import { openLibraryFile, saveLibraryAsNewFile, type LibraryFileHandle } from './export/libraryFile'
 import { applyAndCloseDialog, detectWordHost, insertOoxmlIntoWord as insertOoxmlIntoWordOfficeJs, openEditorDialog } from './office/officeBridge'
-import { isDialogWindow, readInitialStateFromUrl, saveDialogSize } from './office/dialogState'
+import { isDialogWindow, readInitialStateFromUrl, saveDialogSize, type EditorState } from './office/dialogState'
 import {
   applyAndCloseEditorWindow,
   detectVstoHost,
   insertOoxmlIntoWord as insertOoxmlIntoWordVsto,
   openEditorWindow,
 } from './office/vstoBridge'
-import { copyGvmlToClipboard, detectTauriHost, saveDocxFile, saveImageFile } from './office/tauriBridge'
+import { copyGvmlToClipboard, detectTauriHost, openInBrowser, saveDocxFile, saveImageFile } from './office/tauriBridge'
+import { getLang, setLang as storeLang, tr, type Lang } from './i18n'
 import './App.css'
 
 const SAMPLE = `[S [NP! the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
@@ -30,24 +31,27 @@ const SAMPLE = `[S [NP! the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
 const isDialog = isDialogWindow()
 const isVsto = detectVstoHost()
 const isTauri = detectTauriHost()
+const SITE_URL = 'https://mugeikug.github.io/dendrograph/'
 type HostKind = 'officejs' | 'vsto' | 'tauri' | 'browser'
 
 function makeInitialState(): { library: TreeLibrary; activeId: string } {
   if (isDialog) {
     const initial = readInitialStateFromUrl()
-    const entry = createEntry('編集中', initial?.input ?? SAMPLE)
+    if (initial?.lang) storeLang(initial.lang, { remember: false })
+    const entry = createEntry(tr('編集中', 'Editing'), initial?.input ?? SAMPLE)
     entry.adjustments = initial?.adjustments ?? {}
     entry.arrowAdjustments = initial?.arrowAdjustments ?? {}
     entry.aspectScale = initial?.aspectScale ?? { x: 1, y: 1 }
     entry.branchWidthPt = initial?.branchWidthPt ?? 1
     return { library: { version: 1, entries: [entry] }, activeId: entry.id }
   }
-  const entry = createEntry('サンプル', SAMPLE)
+  const entry = createEntry(tr('サンプル', 'Sample'), SAMPLE)
   return { library: { version: 1, entries: [entry] }, activeId: entry.id }
 }
 
 function App() {
   const [{ library, activeId }, setState] = useState(makeInitialState)
+  const [lang, setLangState] = useState<Lang>(getLang)
   const [fileHandle, setFileHandle] = useState<LibraryFileHandle | null>(null)
   const [libraryStatus, setLibraryStatus] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<string | null>(null)
@@ -56,6 +60,10 @@ function App() {
   const svgRef = useRef<SVGSVGElement | null>(null)
 
   const activeEntry = library.entries.find((e) => e.id === activeId) ?? library.entries[0]
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   useEffect(() => {
     // The VSTO host is detected synchronously from the virtual-host URL, so there's no need
@@ -99,12 +107,19 @@ function App() {
       // `\linestyle` directives are validated by parseTree itself (it throws the same
       // ParseError parseLineStyles would), so by the time we get here this can't throw.
       const lineStyles = parseLineStyles(activeEntry.input)
-      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as string | null }
+      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown }
     } catch (e) {
-      const message = e instanceof ParseError ? `${e.message} (位置 ${e.position})` : String(e)
-      return { tree: null, layout: null, options, lineStyles: new Map<string, LineStyleSpec>(), error: message }
+      return { tree: null, layout: null, options, lineStyles: new Map<string, LineStyleSpec>(), error: e }
     }
   }, [activeEntry.input, activeEntry.branchWidthPt])
+
+  // Worded while rendering, not in the memo above, so it follows a language switch.
+  const errorMessage =
+    error instanceof ParseError
+      ? tr(`${error.message} (位置 ${error.position})`, `${error.messageEn} (position ${error.position})`)
+      : error !== null
+        ? String(error)
+        : null
 
   const connectors = useMemo(() => (tree ? detectConnectors(tree) : []), [tree])
 
@@ -125,6 +140,34 @@ function App() {
         entries: prev.library.entries.map((e) => (e.id === prev.activeId ? { ...e, ...patch } : e)),
       },
     }))
+  }
+
+  const handleToggleLang = () => {
+    const next: Lang = lang === 'ja' ? 'en' : 'ja'
+    storeLang(next)
+    setLangState(next)
+    // These were worded in the previous language.
+    setLibraryStatus(null)
+    setCopyStatus(null)
+    setInsertStatus(null)
+  }
+
+  const guideLink = (name: 'notation-guide' | 'install-guide', text: string) => {
+    const file = lang === 'ja' ? `${name}.html` : `${name}.en.html`
+    return (
+      <a
+        href={file}
+        target="_blank"
+        rel="noopener"
+        onClick={(e) => {
+          if (!isTauri) return
+          e.preventDefault()
+          openInBrowser(SITE_URL + file).catch((err) => setCopyStatus(String(err)))
+        }}
+      >
+        {text}
+      </a>
+    )
   }
 
   const handleAdjustNode = (path: string, adjustment: NodeAdjustment) => {
@@ -170,13 +213,13 @@ function App() {
   }
 
   const handleNewEntry = () => {
-    const entry = createEntry(`新規${library.entries.length + 1}`, SAMPLE)
+    const entry = createEntry(tr(`新規${library.entries.length + 1}`, `New ${library.entries.length + 1}`), SAMPLE)
     setState((prev) => ({ library: { ...prev.library, entries: [...prev.library.entries, entry] }, activeId: entry.id }))
   }
 
   const handleDeleteEntry = (id: string) => {
     let entries = library.entries.filter((e) => e.id !== id)
-    if (entries.length === 0) entries = [createEntry('新規1', SAMPLE)]
+    if (entries.length === 0) entries = [createEntry(tr('新規1', 'New 1'), SAMPLE)]
     setState({
       library: { ...library, entries },
       activeId: id === activeId ? entries[0].id : activeId,
@@ -194,9 +237,9 @@ function App() {
     try {
       const data =
         kind === 'svg' ? new TextEncoder().encode(serialize(svg)) : new Uint8Array(await (await svgToPngBlob(svg)).arrayBuffer())
-      if (await saveImageFile(data, `${activeEntry.name || 'dendrograph'}.${kind}`, kind)) setCopyStatus('画像を保存しました。')
+      if (await saveImageFile(data, `${activeEntry.name || 'dendrograph'}.${kind}`, kind)) setCopyStatus(tr('画像を保存しました。', 'Image saved.'))
     } catch (e) {
-      setCopyStatus(`保存に失敗しました: ${String(e)}`)
+      setCopyStatus(tr('保存に失敗しました: ', 'Could not save: ') + String(e))
     }
     setTimeout(() => setCopyStatus(null), 3000)
   }
@@ -205,9 +248,9 @@ function App() {
     if (!svgRef.current) return
     try {
       await copyPngToClipboard(svgRef.current)
-      setCopyStatus('画像をクリップボードにコピーしました。')
+      setCopyStatus(tr('画像をクリップボードにコピーしました。', 'Image copied to the clipboard.'))
     } catch (e) {
-      setCopyStatus(`コピーに失敗しました: ${String(e)}`)
+      setCopyStatus(tr('コピーに失敗しました: ', 'Could not copy: ') + String(e))
     }
     setTimeout(() => setCopyStatus(null), 3000)
   }
@@ -216,16 +259,16 @@ function App() {
     if (!tree) return
     try {
       await navigator.clipboard.writeText(treeToForestCode(tree))
-      setCopyStatus('forestコードをクリップボードにコピーしました。')
+      setCopyStatus(tr('forestコードをクリップボードにコピーしました。', 'forest code copied to the clipboard.'))
     } catch (e) {
-      setCopyStatus(`コピーに失敗しました: ${String(e)}`)
+      setCopyStatus(tr('コピーに失敗しました: ', 'Could not copy: ') + String(e))
     }
     setTimeout(() => setCopyStatus(null), 3000)
   }
 
   const handleInsertIntoWord = async () => {
     if (!layout) return
-    setInsertStatus('挿入中...')
+    setInsertStatus(tr('挿入中...', 'Inserting...'))
     try {
       const ooxml = layoutToOoxml(layout, options, activeEntry.adjustments, connectors, lineStyles, activeEntry.arrowAdjustments, {
         scaleX: activeEntry.aspectScale.x,
@@ -236,9 +279,14 @@ function App() {
       } else {
         await insertOoxmlIntoWordOfficeJs(ooxml)
       }
-      setInsertStatus('Wordに挿入しました。図形を選択して「グループ解除」すると個別に編集できます。')
+      setInsertStatus(
+        tr(
+          'Wordに挿入しました。図形を選択して「グループ解除」すると個別に編集できます。',
+          'Inserted into Word. Select the figure and choose Ungroup to edit its parts separately.',
+        ),
+      )
     } catch (e) {
-      setInsertStatus(`挿入に失敗しました: ${String(e)}`)
+      setInsertStatus(tr('挿入に失敗しました: ', 'Could not insert: ') + String(e))
     }
   }
 
@@ -255,9 +303,16 @@ function App() {
     if (!shapes) return
     try {
       await copyGvmlToClipboard(treeShapesToGvmlPackage(shapes, options))
-      setInsertStatus('コピーしました。Wordで貼り付けると、編集できる図形として挿入されます(「グループ解除」で個別に編集できます)。')
+      setInsertStatus(
+        tr(
+          'コピーしました。Wordで貼り付けると、編集できる図形として挿入されます(「グループ解除」で個別に編集できます)。',
+          'Copied. Paste into Word to insert the tree as editable shapes (choose Ungroup to edit its parts separately).',
+        ),
+      )
     } catch (e) {
-      setInsertStatus(`コピーに失敗しました: ${String(e)}　「.docxで書き出す」をお使いください。`)
+      setInsertStatus(
+        tr(`コピーに失敗しました: ${String(e)}　「.docxで書き出す」をお使いください。`, `Could not copy: ${String(e)}. Please use “Export as .docx” instead.`),
+      )
     }
   }
 
@@ -277,9 +332,14 @@ function App() {
         a.click()
         URL.revokeObjectURL(url)
       }
-      setInsertStatus('.docxを書き出しました。Wordで開いて図をコピーし、目的の文書に貼り付けてください。')
+      setInsertStatus(
+        tr(
+          '.docxを書き出しました。Wordで開いて図をコピーし、目的の文書に貼り付けてください。',
+          'Exported as .docx. Open it in Word, copy the figure, and paste it into your document.',
+        ),
+      )
     } catch (e) {
-      setInsertStatus(`書き出しに失敗しました: ${String(e)}`)
+      setInsertStatus(tr('書き出しに失敗しました: ', 'Could not export: ') + String(e))
     }
   }
 
@@ -290,8 +350,9 @@ function App() {
       arrowAdjustments: activeEntry.arrowAdjustments,
       aspectScale: activeEntry.aspectScale,
       branchWidthPt: activeEntry.branchWidthPt,
+      lang,
     }
-    const onApply = (applied: typeof state) => {
+    const onApply = (applied: EditorState) => {
       updateActiveEntry({
         input: applied.input,
         adjustments: applied.adjustments,
@@ -326,9 +387,9 @@ function App() {
     if (!fileHandle) return
     try {
       await fileHandle.save(library)
-      setLibraryStatus(`${fileHandle.name} に上書き保存しました。`)
+      setLibraryStatus(tr(`${fileHandle.name} に上書き保存しました。`, `Saved to ${fileHandle.name}.`))
     } catch (e) {
-      setLibraryStatus(`保存に失敗しました: ${String(e)}`)
+      setLibraryStatus(tr('保存に失敗しました: ', 'Could not save: ') + String(e))
     }
   }
 
@@ -337,10 +398,10 @@ function App() {
       const handle = await saveLibraryAsNewFile(library)
       if (handle) {
         setFileHandle(handle)
-        setLibraryStatus(`${handle.name} に保存しました。`)
+        setLibraryStatus(tr(`${handle.name} に保存しました。`, `Saved as ${handle.name}.`))
       }
     } catch (e) {
-      setLibraryStatus(`保存に失敗しました: ${String(e)}`)
+      setLibraryStatus(tr('保存に失敗しました: ', 'Could not save: ') + String(e))
     }
   }
 
@@ -348,13 +409,13 @@ function App() {
     try {
       const result = await openLibraryFile()
       if (!result) return
-      const entries = result.library.entries.length > 0 ? result.library.entries : [createEntry('新規1', SAMPLE)]
+      const entries = result.library.entries.length > 0 ? result.library.entries : [createEntry(tr('新規1', 'New 1'), SAMPLE)]
       setState({ library: { version: 1, entries }, activeId: entries[0].id })
       setFileHandle(result.handle)
-      setLibraryStatus(`${result.handle.name} を読み込みました。`)
+      setLibraryStatus(tr(`${result.handle.name} を読み込みました。`, `Opened ${result.handle.name}.`))
     } catch (e) {
       const message = e instanceof LibraryParseError ? e.message : String(e)
-      setLibraryStatus(`読み込みに失敗しました: ${message}`)
+      setLibraryStatus(tr('読み込みに失敗しました: ', 'Could not open: ') + message)
     }
   }
 
@@ -374,10 +435,22 @@ function App() {
   return (
     <div id="app-shell" className={isDialog ? 'dialog-mode' : undefined}>
       <header>
+        <nav>
+          {guideLink('notation-guide', tr('記法ガイド', 'Notation guide'))}
+          {guideLink('install-guide', tr('導入ガイド', 'Installation guide'))}
+          <button type="button" lang={lang === 'ja' ? 'en' : 'ja'} onClick={handleToggleLang}>
+            {tr('English', '日本語')}
+          </button>
+        </nav>
         <h1>
-          Dendrograph{isDialog ? '(編集ウィンドウ)' : ''} <span className="app-version">{__APP_VERSION__}</span>
+          Dendrograph{isDialog ? tr('(編集ウィンドウ)', ' (editor window)') : ''} <span className="app-version">{__APP_VERSION__}</span>
         </h1>
-        <p>ラベル付き括弧記法から樹形図を自動生成します。ノードはドラッグで位置調整、ダブルクリックで個別リセットできます。</p>
+        <p>
+          {tr(
+            'ラベル付き括弧記法から樹形図を自動生成します。ノードはドラッグで位置調整、ダブルクリックで個別リセットできます。',
+            'Draws syntax trees from labelled bracket notation. Drag a node to adjust its position; double-click it to reset it.',
+          )}
+        </p>
       </header>
       <main>
         <section id="editor-pane">
@@ -385,35 +458,35 @@ function App() {
             <>
               <div id="library-toolbar">
                 <button type="button" onClick={handleOpenLibrary}>
-                  リストを開く
+                  {tr('リストを開く', 'Open list')}
                 </button>
                 <button type="button" onClick={handleOverwriteSave} disabled={!fileHandle}>
-                  上書き保存
+                  {tr('上書き保存', 'Save')}
                 </button>
                 <button type="button" onClick={handleSaveLibraryAs}>
-                  名前を付けて保存
+                  {tr('名前を付けて保存', 'Save as…')}
                 </button>
               </div>
               <ul id="entry-list">
                 {library.entries.map((e) => (
                   <li key={e.id} className={e.id === activeId ? 'active' : undefined}>
                     <button type="button" className="entry-select" onClick={() => setState((prev) => ({ ...prev, activeId: e.id }))}>
-                      {e.name || '(無題)'}
+                      {e.name || tr('(無題)', '(untitled)')}
                     </button>
-                    <button type="button" className="entry-delete" onClick={() => handleDeleteEntry(e.id)} aria-label="削除">
+                    <button type="button" className="entry-delete" onClick={() => handleDeleteEntry(e.id)} aria-label={tr('削除', 'Delete')}>
                       ×
                     </button>
                   </li>
                 ))}
                 <li>
                   <button type="button" className="entry-add" onClick={handleNewEntry}>
-                    + 新規ペア
+                    {tr('+ 新規ペア', '+ New tree')}
                   </button>
                 </li>
               </ul>
               {libraryStatus && <p className="status">{libraryStatus}</p>}
 
-              <label htmlFor="entry-name">名前</label>
+              <label htmlFor="entry-name">{tr('名前', 'Name')}</label>
               <input
                 id="entry-name"
                 type="text"
@@ -423,17 +496,17 @@ function App() {
             </>
           )}
 
-          <label htmlFor="bracket-input">ブラケット記法</label>
+          <label htmlFor="bracket-input">{tr('ブラケット記法', 'Bracket notation')}</label>
           <textarea
             id="bracket-input"
             value={activeEntry.input}
             onChange={(e) => updateActiveEntry({ input: e.target.value })}
             spellCheck={false}
           />
-          {error && <p className="error">{error}</p>}
+          {errorMessage && <p className="error">{errorMessage}</p>}
 
           <div id="aspect-toolbar">
-            <label htmlFor="aspect-x">横</label>
+            <label htmlFor="aspect-x">{tr('横', 'Width')}</label>
             <input
               id="aspect-x"
               type="number"
@@ -444,7 +517,7 @@ function App() {
               onChange={(e) => handleAspectScaleChange('x', e.target.value)}
             />
             <span>%</span>
-            <label htmlFor="aspect-y">縦</label>
+            <label htmlFor="aspect-y">{tr('縦', 'Height')}</label>
             <input
               id="aspect-y"
               type="number"
@@ -460,12 +533,12 @@ function App() {
               onClick={handleResetAspectScale}
               disabled={activeEntry.aspectScale.x === 1 && activeEntry.aspectScale.y === 1}
             >
-              100%に戻す
+              {tr('100%に戻す', 'Reset to 100%')}
             </button>
           </div>
 
           <div id="branch-width-toolbar">
-            <label htmlFor="branch-width">枝の太さ</label>
+            <label htmlFor="branch-width">{tr('枝の太さ', 'Branch width')}</label>
             <input
               id="branch-width"
               type="number"
@@ -484,44 +557,44 @@ function App() {
               onClick={handleResetAll}
               disabled={Object.keys(activeEntry.adjustments).length === 0 && Object.keys(activeEntry.arrowAdjustments).length === 0}
             >
-              位置をすべてリセット
+              {tr('位置をすべてリセット', 'Reset all positions')}
             </button>
             <button type="button" onClick={() => handleSaveImage('svg')} disabled={!layout}>
-              {isTauri ? 'SVGで保存' : 'SVGをダウンロード'}
+              {isTauri ? tr('SVGで保存', 'Save as SVG') : tr('SVGをダウンロード', 'Download SVG')}
             </button>
             <button type="button" onClick={() => handleSaveImage('png')} disabled={!layout}>
-              {isTauri ? 'PNGで保存' : 'PNGをダウンロード'}
+              {isTauri ? tr('PNGで保存', 'Save as PNG') : tr('PNGをダウンロード', 'Download PNG')}
             </button>
             <button type="button" onClick={handleCopyImage} disabled={!layout}>
-              画像をコピー
+              {tr('画像をコピー', 'Copy image')}
             </button>
             <button type="button" onClick={handleCopyForestCode} disabled={!tree}>
-              forestコードをコピー
+              {tr('forestコードをコピー', 'Copy forest code')}
             </button>
             {isDialog ? (
               <button type="button" onClick={handleApplyFromDialog}>
-                タスクペインに反映して閉じる
+                {tr('タスクペインに反映して閉じる', 'Apply to task pane and close')}
               </button>
             ) : (
               <>
                 {(hostKind === 'officejs' || hostKind === 'vsto') && (
                   <button type="button" onClick={handleInsertIntoWord} disabled={!layout}>
-                    Wordに挿入
+                    {tr('Wordに挿入', 'Insert into Word')}
                   </button>
                 )}
                 {hostKind === 'tauri' && (
                   <button type="button" onClick={handleCopyForWord} disabled={!layout}>
-                    Word用にコピー
+                    {tr('Word用にコピー', 'Copy for Word')}
                   </button>
                 )}
                 {(hostKind === 'tauri' || hostKind === 'browser') && (
                   <button type="button" onClick={handleExportDocx} disabled={!layout}>
-                    .docxで書き出す
+                    {tr('.docxで書き出す', 'Export as .docx')}
                   </button>
                 )}
                 {(hostKind === 'officejs' || hostKind === 'vsto') && (
                   <button type="button" onClick={handleOpenEditor}>
-                    大きな画面で編集
+                    {tr('大きな画面で編集', 'Edit in larger window')}
                   </button>
                 )}
               </>

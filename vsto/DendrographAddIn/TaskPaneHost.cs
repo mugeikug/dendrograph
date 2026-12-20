@@ -43,6 +43,7 @@ namespace DendrographAddIn
                 "dendrograph.local", _webAppFolder, CoreWebView2HostResourceAccessKind.Allow);
 
             _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            GuideLinks.Attach(_webView.CoreWebView2, _webAppFolder);
 
             _webView.CoreWebView2.Navigate("https://dendrograph.local/index.html");
         }
@@ -117,10 +118,18 @@ namespace DendrographAddIn
             popout.Show();
         }
 
+        private static string LibraryFilter(JsonElement root)
+        {
+            bool english = root.TryGetProperty("lang", out var lang) && lang.GetString() == "en";
+            return english
+                ? "Dendrograph list (*.json)|*.json|All files (*.*)|*.*"
+                : "Dendrograph リスト (*.json)|*.json|すべてのファイル (*.*)|*.*";
+        }
+
         private void HandleOpenLibrary(JsonElement root)
         {
             int requestId = root.GetProperty("requestId").GetInt32();
-            using (var dialog = new OpenFileDialog { Filter = "Dendrograph リスト (*.json)|*.json|すべてのファイル (*.*)|*.*" })
+            using (var dialog = new OpenFileDialog { Filter = LibraryFilter(root) })
             {
                 if (dialog.ShowDialog() != DialogResult.OK)
                 {
@@ -153,7 +162,7 @@ namespace DendrographAddIn
             string text = root.GetProperty("text").GetString();
             string suggestedName = root.TryGetProperty("suggestedName", out var sn) ? sn.GetString() : "dendrograph-list.json";
 
-            using (var dialog = new SaveFileDialog { Filter = "Dendrograph リスト (*.json)|*.json|すべてのファイル (*.*)|*.*", FileName = suggestedName })
+            using (var dialog = new SaveFileDialog { Filter = LibraryFilter(root), FileName = suggestedName })
             {
                 if (dialog.ShowDialog() != DialogResult.OK)
                 {

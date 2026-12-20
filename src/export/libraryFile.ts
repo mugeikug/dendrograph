@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { parseLibrary, serializeLibrary, type TreeLibrary } from '../core/library'
 import { detectVstoHost, openLibraryFileVsto, saveLibraryFileAsVsto, saveLibraryFileToPathVsto } from '../office/vstoBridge'
 import { detectTauriHost, openLibraryFileTauri, saveLibraryFileAsTauri, saveLibraryFileToPathTauri } from '../office/tauriBridge'
@@ -51,8 +52,8 @@ function handleFromTauriPath(path: string, name: string): LibraryFileHandle {
   }
 }
 
-const PICKER_TYPES: FilePickerAcceptType[] = [
-  { description: 'Dendrograph リスト', accept: { 'application/json': ['.json'] } },
+const pickerTypes = (): FilePickerAcceptType[] => [
+  { description: tr('Dendrograph リスト', 'Dendrograph list'), accept: { 'application/json': ['.json'] } },
 ]
 
 /** Opens a JSON library file. Uses the File System Access API (Chromium/Edge/WebView2)
@@ -76,7 +77,7 @@ export async function openLibraryFile(): Promise<{ library: TreeLibrary; handle:
 
   if (window.showOpenFilePicker) {
     try {
-      const [fileHandle] = await window.showOpenFilePicker({ types: PICKER_TYPES })
+      const [fileHandle] = await window.showOpenFilePicker({ types: pickerTypes() })
       const file = await fileHandle.getFile()
       const library = parseLibrary(await file.text())
       return { library, handle: handleFromFileHandle(fileHandle) }
@@ -127,7 +128,7 @@ export async function saveLibraryAsNewFile(
 
   if (window.showSaveFilePicker) {
     try {
-      const fileHandle = await window.showSaveFilePicker({ suggestedName, types: PICKER_TYPES })
+      const fileHandle = await window.showSaveFilePicker({ suggestedName, types: pickerTypes() })
       const handle = handleFromFileHandle(fileHandle)
       await handle.save(library)
       return handle

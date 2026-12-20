@@ -337,7 +337,7 @@
       <li><a href="#escape">Writing the symbols themselves</a></li>
       <li><a href="#math">Formulas and feature structures (advanced)</a></li>
       <li><a href="#adjust">Adjusting the tree</a></li>
-      <li><a href="#buttons">What the buttons say</a></li>
+      <li><a href="#buttons">Buttons</a></li>
     </ol>
   </nav>
 
@@ -449,36 +449,28 @@
       <h2>Adjusting the tree</h2>
       <p class="desc">Some basic operations besides the notation.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li>Drag a node in the preview to fine-tune its position; double-click it to reset just that node.</li>
-        <li>The 横 (width) and 縦 (height) percentages change the proportions of the whole tree without changing the text size.</li>
-        <li>枝の太さ (branch width), in points, sets the width of all the branches.</li>
+        <li>Drag a node in the preview to fine-tune its position; double-click it to reset just that node. “Reset all positions” undoes every adjustment.</li>
+        <li>The Width and Height percentages change the proportions of the whole tree without changing the text size.</li>
+        <li>Branch width, in points, sets the width of all the branches.</li>
       </ul>
       <div class="callout">
-        <strong>If you get an error:</strong> first check that every <code>[</code> has a matching <code>]</code>, and every <code>{</code> a matching <code>}</code>. 位置 in the message means “position”: the number after it shows where in your input the problem was found.
+        <strong>If you get an error:</strong> first check that every <code>[</code> has a matching <code>]</code>, and every <code>{</code> a matching <code>}</code>. The position in the message shows where in your input the problem was found.
       </div>
     </section>
 
     <section class="entry" id="buttons">
-      <h2>What the buttons say</h2>
-      <p class="desc">The app itself is currently in Japanese. This is what each button and field means.</p>
+      <h2>Buttons</h2>
+      <p class="desc">The button at the top right switches the display between English and Japanese.</p>
       <div style="overflow-x:auto"><table style="border-collapse:collapse; font-size:14.5px; color:var(--ink-soft);">
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">リストを開く</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Open a saved list of trees</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">上書き保存</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">名前を付けて保存</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save as</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">+ 新規ペア</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Add a new tree to the list</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">名前</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Name of the current tree</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">ブラケット記法</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Bracket notation (the input box)</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">100%に戻す</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Reset width and height to 100%</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">位置をすべてリセット</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Reset all positions</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">SVGをダウンロード / SVGで保存</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save as SVG</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">PNGをダウンロード / PNGで保存</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save as PNG</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">画像をコピー</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy as an image</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">forestコードをコピー</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy LaTeX code for the forest package</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">.docxで書き出す</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Export as a Word document (browser and desktop versions)</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Word用にコピー</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy for pasting into Word (desktop version)</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Wordに挿入</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Insert into Word as editable shapes (add-ins)</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">大きな画面で編集</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Edit in a larger window (add-ins)</td></tr>
-        <tr><td lang="ja" style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">タスクペインに反映して閉じる</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Apply to the task pane and close (larger window)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Open list / Save / Save as…</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Open and save a list of trees as a file</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">+ New tree</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Add a tree to the list</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Download SVG / Download PNG</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save the tree as an image</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy image</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy the tree as an image</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy forest code</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy LaTeX code for the <code>forest</code> package</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Export as .docx</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save the tree as a Word document (browser and desktop versions)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy for Word</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy the tree, ready to paste into Word as editable shapes (desktop version)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Insert into Word</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Insert the tree as editable shapes (add-ins)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Edit in larger window</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Open a bigger editor; “Apply to task pane and close” brings the result back (add-ins)</td></tr>
       </table></div>
     </section>
 

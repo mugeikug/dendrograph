@@ -2,6 +2,8 @@
 // the popout "big editor" window's initial state is always passed via a URL query param,
 // regardless of which host opened it, so this half of the mechanism needs no host-specific code.
 
+import type { Lang } from '../i18n'
+
 const DIALOG_QUERY_FLAG = 'dendrographDialog'
 
 export interface EditorState {
@@ -10,6 +12,9 @@ export interface EditorState {
   arrowAdjustments: Record<string, { dx: number; dy: number }>
   aspectScale: { x: number; y: number }
   branchWidthPt: number
+  /** Display language of the window that opened the popout. Passed along because the VSTO
+   *  popout has its own browser profile and so can't read the remembered setting. */
+  lang?: Lang
 }
 
 export function isDialogWindow(): boolean {

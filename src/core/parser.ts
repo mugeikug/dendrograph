@@ -3,10 +3,13 @@ import type { ConnectorShape, EndMarker, LineStyleSpec, LineType } from './lineS
 
 export class ParseError extends Error {
   readonly position: number
+  /** The same message in English (`message` itself is Japanese). */
+  readonly messageEn: string
 
-  constructor(message: string, position: number) {
+  constructor(message: string, messageEn: string, position: number) {
     super(message)
     this.name = 'ParseError'
+    this.messageEn = messageEn
     this.position = position
   }
 }
@@ -144,7 +147,7 @@ function readToken(s: ParserState): string {
         s.pos++
       }
       if (depth > 0) {
-        throw new ParseError('"{" に対応する "}" がありません', braceStart)
+        throw new ParseError('"{" に対応する "}" がありません', '"{" has no matching "}"', braceStart)
       }
       continue
     }
@@ -248,7 +251,7 @@ function parseLabelToken(
 
 function parseNode(s: ParserState, path: string): TreeNode {
   if (s.input[s.pos] !== '[') {
-    throw new ParseError(`"[" が必要です`, s.pos)
+    throw new ParseError(`"[" が必要です`, '"[" expected', s.pos)
   }
   s.pos++
 
@@ -277,7 +280,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
       s.pos++
     }
     if (s.input[s.pos] !== ']') {
-      throw new ParseError('"]" が閉じられていません', s.pos)
+      throw new ParseError('"]" が閉じられていません', 'A closing "]" is missing', s.pos)
     }
     const yieldRaw = s.input
       .slice(yieldStart, s.pos)
@@ -298,7 +301,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
   for (;;) {
     skipWs(s)
     if (s.pos >= s.input.length) {
-      throw new ParseError('"]" が閉じられていません', s.pos)
+      throw new ParseError('"]" が閉じられていません', 'A closing "]" is missing', s.pos)
     }
     if (s.input[s.pos] === ']') {
       s.pos++
@@ -310,7 +313,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
       const wordStart = s.pos
       const word = readToken(s)
       if (word.length === 0) {
-        throw new ParseError(`予期しない文字です: "${s.input[s.pos]}"`, wordStart)
+        throw new ParseError(`予期しない文字です: "${s.input[s.pos]}"`, `Unexpected character: "${s.input[s.pos]}"`, wordStart)
       }
       const { rest: wordText, arrowTag: wordArrowTag } = parseLabelToken(word, false)
       children.push({
@@ -335,9 +338,13 @@ const SHAPES: ConnectorShape[] = ['curve', 'square']
 const END_MARKERS: EndMarker[] = ['arrow', 'none']
 const LINE_TYPES: LineType[] = ['solid', 'dashed', 'dotted']
 
-function assertOneOf<T extends string>(value: string, allowed: readonly T[], what: string, position: number): T {
+function assertOneOf<T extends string>(value: string, allowed: readonly T[], what: string, whatEn: string, position: number): T {
   if (!(allowed as readonly string[]).includes(value)) {
-    throw new ParseError(`\\linestyle の${what}は ${allowed.join(' / ')} のいずれかである必要があります: "${value}"`, position)
+    throw new ParseError(
+      `\\linestyle の${what}は ${allowed.join(' / ')} のいずれかである必要があります: "${value}"`,
+      `The ${whatEn} in \\linestyle must be one of ${allowed.join(' / ')}: "${value}"`,
+      position,
+    )
   }
   return value as T
 }
@@ -353,11 +360,11 @@ function readLineStyleDirectiveAt(s: ParserState): { tag: string; spec: LineStyl
   const start = s.pos
   const [, shapeStr, headToStr, headFromStr, widthStr, lineTypeStr, tag] = m
   const spec: LineStyleSpec = {
-    shape: assertOneOf(shapeStr, SHAPES, '形状(1番目)', start),
-    headTo: assertOneOf(headToStr, END_MARKERS, 'to側マーカー(2番目)', start),
-    headFrom: assertOneOf(headFromStr, END_MARKERS, 'from側マーカー(3番目)', start),
+    shape: assertOneOf(shapeStr, SHAPES, '形状(1番目)', 'shape (1st)', start),
+    headTo: assertOneOf(headToStr, END_MARKERS, 'to側マーカー(2番目)', 'to-marker (2nd)', start),
+    headFrom: assertOneOf(headFromStr, END_MARKERS, 'from側マーカー(3番目)', 'from-marker (3rd)', start),
     widthPt: Number.parseFloat(widthStr),
-    lineType: assertOneOf(lineTypeStr, LINE_TYPES, '線種(5番目)', start),
+    lineType: assertOneOf(lineTypeStr, LINE_TYPES, '線種(5番目)', 'line type (5th)', start),
   }
   s.pos = LINESTYLE_RE.lastIndex
   return { tag, spec }
@@ -367,7 +374,7 @@ export function parseTree(input: string): TreeNode {
   const s: ParserState = { input, pos: 0 }
   skipWs(s)
   if (s.pos >= s.input.length) {
-    throw new ParseError('入力が空です', s.pos)
+    throw new ParseError('入力が空です', 'The input is empty', s.pos)
   }
   const node = parseNode(s, '0')
   skipWs(s)
@@ -379,7 +386,8 @@ export function parseTree(input: string): TreeNode {
     skipWs(s)
   }
   if (s.pos < s.input.length) {
-    throw new ParseError(`余分な文字があります: "${s.input.slice(s.pos, s.pos + 20)}"`, s.pos)
+    const extra = s.input.slice(s.pos, s.pos + 20)
+    throw new ParseError(`余分な文字があります: "${extra}"`, `Unexpected text after the tree: "${extra}"`, s.pos)
   }
   return node
 }

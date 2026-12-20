@@ -27,7 +27,7 @@ namespace DendrographAddIn
             _initialStateJson = initialStateJson;
             _onApply = onApply;
 
-            Text = "Dendrograph - 編集ウィンドウ";
+            Text = IsEnglish(initialStateJson) ? "Dendrograph - Editor" : "Dendrograph - 編集ウィンドウ";
             Width = Properties.Settings.Default.PopoutWidth;
             Height = Properties.Settings.Default.PopoutHeight;
 
@@ -39,6 +39,14 @@ namespace DendrographAddIn
                 Properties.Settings.Default.PopoutHeight = Height;
                 Properties.Settings.Default.Save();
             };
+        }
+
+        private static bool IsEnglish(string stateJson)
+        {
+            using (var doc = JsonDocument.Parse(stateJson))
+            {
+                return doc.RootElement.TryGetProperty("lang", out var lang) && lang.GetString() == "en";
+            }
         }
 
         private async Task InitializeAsync()
@@ -53,6 +61,7 @@ namespace DendrographAddIn
                 "dendrograph.local", _webAppFolder, CoreWebView2HostResourceAccessKind.Allow);
 
             _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            GuideLinks.Attach(_webView.CoreWebView2, _webAppFolder);
 
             string encodedState = Uri.EscapeDataString(_initialStateJson);
             _webView.CoreWebView2.Navigate($"https://dendrograph.local/index.html?dendrographDialog=1&state={encodedState}");

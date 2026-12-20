@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { tr } from '../i18n'
 import type { PointerEvent as ReactPointerEvent, ReactNode, WheelEvent as ReactWheelEvent } from 'react'
 
 interface ZoomPanViewportProps {
@@ -58,7 +59,7 @@ export function ZoomPanViewport({ contentWidth, contentHeight, height, children 
     <div>
       <div className="zoom-toolbar">
         <button type="button" onClick={fit}>
-          全体表示
+          {tr('全体表示', 'Fit')}
         </button>
         <button
           type="button"

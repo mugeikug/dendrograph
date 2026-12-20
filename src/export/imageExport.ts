@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 export function serialize(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
@@ -31,7 +32,7 @@ export async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob>
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image()
       img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error('SVGの画像化に失敗しました'))
+      img.onerror = () => reject(new Error(tr('SVGの画像化に失敗しました', 'Could not convert the SVG to an image')))
       img.src = url
     })
 
@@ -39,7 +40,7 @@ export async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob>
     canvas.width = width * scale
     canvas.height = height * scale
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Canvas 2D コンテキストを取得できませんでした')
+    if (!ctx) throw new Error(tr('Canvas 2D コンテキストを取得できませんでした', 'No canvas 2D context available'))
     ctx.fillStyle = 'white'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -47,7 +48,7 @@ export async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob>
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(blob)
-        else reject(new Error('PNGの生成に失敗しました'))
+        else reject(new Error(tr('PNGの生成に失敗しました', 'Could not create the PNG')))
       }, 'image/png')
     })
   } finally {

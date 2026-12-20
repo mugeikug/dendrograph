@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { DEFAULT_ASPECT_SCALE, type Adjustments, type ArrowAdjustments, type AspectScale } from '../render/geometry'
 
 const DEFAULT_BRANCH_WIDTH_PT = 1
@@ -47,16 +48,16 @@ export function parseLibrary(json: string): TreeLibrary {
   try {
     data = JSON.parse(json)
   } catch {
-    throw new LibraryParseError('JSONとして読み込めませんでした')
+    throw new LibraryParseError(tr('JSONとして読み込めませんでした', 'Not a valid JSON file'))
   }
   if (!data || typeof data !== 'object' || !Array.isArray((data as { entries?: unknown }).entries)) {
-    throw new LibraryParseError('ファイルの形式が正しくありません(entries 配列がありません)')
+    throw new LibraryParseError(tr('ファイルの形式が正しくありません(entries 配列がありません)', 'Not a Dendrograph list (no "entries" array)'))
   }
   const rawEntries = (data as { entries: unknown[] }).entries
   const entries: TreeEntry[] = rawEntries.map((raw, i) => {
     const e = raw as Record<string, unknown>
     if (typeof e.input !== 'string') {
-      throw new LibraryParseError(`${i + 1}番目の項目にブラケット記法(input)がありません`)
+      throw new LibraryParseError(tr(`${i + 1}番目の項目にブラケット記法(input)がありません`, `Item ${i + 1} has no bracket notation (input)`))
     }
     const adjustments =
       e.adjustments && typeof e.adjustments === 'object' ? (e.adjustments as Adjustments) : {}
@@ -73,7 +74,7 @@ export function parseLibrary(json: string): TreeLibrary {
     const branchWidthPt = typeof e.branchWidthPt === 'number' ? e.branchWidthPt : DEFAULT_BRANCH_WIDTH_PT
     return {
       id: typeof e.id === 'string' ? e.id : randomId(),
-      name: typeof e.name === 'string' ? e.name : `無題${i + 1}`,
+      name: typeof e.name === 'string' ? e.name : tr(`無題${i + 1}`, `Untitled ${i + 1}`),
       input: e.input,
       adjustments,
       arrowAdjustments,

@@ -16,7 +16,7 @@ namespace DendrographAddIn
     <tabs>
       <tab id=""DendrographTab"" label=""Dendrograph"">
         <group id=""DendrographGroup"" label=""Dendrograph"">
-          <button id=""DendrographButton"" label=""樹形図を挿入"" size=""large""
+          <button id=""DendrographButton"" label=""{0}"" size=""large""
                   image=""DendrographIcon"" onAction=""OnButtonClick"" />
         </group>
       </tab>
@@ -26,7 +26,10 @@ namespace DendrographAddIn
 
         public string GetCustomUI(string ribbonID)
         {
-            return RibbonXml;
+            // The ribbon is built before the web app loads, so it follows the display language
+            // of Windows/Word rather than the app's own switch.
+            bool japanese = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja";
+            return string.Format(RibbonXml, japanese ? "樹形図を挿入" : "Insert Tree");
         }
 
         public void OnLoad(Office.IRibbonUI ribbonUI)

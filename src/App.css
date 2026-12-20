@@ -28,6 +28,37 @@ body {
   width: 100%;
 }
 
+header nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+
+/* Beside the title where there's room; above it in a narrow task pane. */
+@media (min-width: 700px) {
+  header nav {
+    float: right;
+    margin: 4px 0 8px 24px;
+  }
+}
+
+header nav a {
+  color: #1f5fbf;
+}
+
+header nav button {
+  font-size: 0.8rem;
+  padding: 3px 9px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+}
+
 header h1 {
   margin: 0 0 4px;
   font-size: 1.4rem;
