@@ -25,7 +25,7 @@ import {
 import { copyGvmlToClipboard, detectTauriHost, saveDocxFile, saveImageFile } from './office/tauriBridge'
 import './App.css'
 
-const SAMPLE = `[S [NP△ the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
+const SAMPLE = `[S [NP! the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
 
 const isDialog = isDialogWindow()
 const isVsto = detectVstoHost()
