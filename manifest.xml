@@ -11,7 +11,10 @@
   <ProviderName>Dendrograph</ProviderName>
   <DefaultLocale>ja-JP</DefaultLocale>
   <DisplayName DefaultValue="Dendrograph" />
-  <Description DefaultValue="ブラケット記法から統語論の樹形図を自動生成し、編集可能な図形としてWordに挿入します。" />
+  <Description DefaultValue="ブラケット記法から統語論の樹形図を自動生成し、編集可能な図形としてWordに挿入します。">
+    <Override Locale="en-US" Value="Draws syntax trees from bracket notation and inserts them into Word as editable shapes." />
+    <Override Locale="en-GB" Value="Draws syntax trees from bracket notation and inserts them into Word as editable shapes." />
+  </Description>
   <IconUrl DefaultValue="https://mugeikug.github.io/dendrograph/icons/icon-32.png" />
   <HighResolutionIconUrl DefaultValue="https://mugeikug.github.io/dendrograph/icons/icon-64.png" />
   <SupportUrl DefaultValue="https://mugeikug.github.io/dendrograph/" />
@@ -87,11 +90,20 @@
         <bt:String id="GetStarted.Title" DefaultValue="Dendrograph" />
         <bt:String id="Tab.Label" DefaultValue="Dendrograph" />
         <bt:String id="Group1Label" DefaultValue="Dendrograph" />
-        <bt:String id="TaskpaneButton.Label" DefaultValue="樹形図を挿入" />
+        <bt:String id="TaskpaneButton.Label" DefaultValue="樹形図を挿入">
+          <bt:Override Locale="en-US" Value="Insert Tree" />
+          <bt:Override Locale="en-GB" Value="Insert Tree" />
+        </bt:String>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="GetStarted.Description" DefaultValue="ブラケット記法から樹形図を作成し、編集可能な図形としてWordに挿入するタスクペインです。" />
-        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Dendrograph のタスクペインを開きます。" />
+        <bt:String id="GetStarted.Description" DefaultValue="ブラケット記法から樹形図を作成し、編集可能な図形としてWordに挿入するタスクペインです。">
+          <bt:Override Locale="en-US" Value="A task pane that draws trees from bracket notation and inserts them into Word as editable shapes." />
+          <bt:Override Locale="en-GB" Value="A task pane that draws trees from bracket notation and inserts them into Word as editable shapes." />
+        </bt:String>
+        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Dendrograph のタスクペインを開きます。">
+          <bt:Override Locale="en-US" Value="Opens the Dendrograph task pane." />
+          <bt:Override Locale="en-GB" Value="Opens the Dendrograph task pane." />
+        </bt:String>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
