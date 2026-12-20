@@ -3,7 +3,7 @@ export type EndMarker = 'arrow' | 'none'
 export type LineType = 'solid' | 'dashed' | 'dotted'
 
 /** Explicit style for one `~tag`, written as `\linestyle[shape, headTo, headFrom,
- *  width, lineType]{tag}` after the tree (see `parseLineStyles` in parser.ts). All 5
+ *  width, lineType]{tag}` after the tree (see `parseDocument` in parser.ts). All 5
  *  parameters are required when a `\linestyle` directive is used -- no partial
  *  omission in this version. */
 export interface LineStyleSpec {
@@ -38,6 +38,16 @@ const PT_PER_PX = 3 / 4 // 1pt = 4/3 px at 96dpi
 
 export function ptToPx(pt: number): number {
   return pt / PT_PER_PX
+}
+
+/** SVG `stroke-dasharray` for a line; none for a solid one. Dashed/dotted patterns scale
+ *  with the line's own width so a thick dashed line doesn't look like a row of tiny
+ *  ticks. Dotted uses a zero-length dash with a round line cap, the standard SVG trick
+ *  for evenly-spaced round dots. */
+export function dashArray(lineType: LineType, widthPx: number): string | undefined {
+  if (lineType === 'solid') return undefined
+  if (lineType === 'dashed') return `${widthPx * 4} ${widthPx * 2.5}`
+  return `0 ${widthPx * 2.5}`
 }
 
 /** Resolves a tag's connector style: the explicit `\linestyle` spec if one was

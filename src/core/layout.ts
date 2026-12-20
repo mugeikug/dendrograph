@@ -1,3 +1,4 @@
+import { passThroughIndex } from './branchStyle'
 import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
 
@@ -211,6 +212,9 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
     children: positionedChildren.map((c) => shiftLocal(c, -centerX)),
   }
 
+  const extended = extendBranches(local, opts)
+  if (extended) return { root: extended, contours: contoursOf(extended, opts) }
+
   const ownContours: Contours = { left: [-width / 2], right: [width / 2] }
   for (let d = 0; d < combined.left.length; d++) {
     ownContours.left[d + 1] = combined.left[d] - centerX
@@ -218,6 +222,50 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
   }
 
   return { root: local, contours: ownContours }
+}
+
+/** Where an outermost branch of `local` runs through a pass-through node (no label, all
+ *  other branches `none`), moves what hangs at its far end outward so that the branch
+ *  goes on at the angle it set out with, like a sister branch drawn one or more rows
+ *  longer. Returns null when there is nothing to move. */
+function extendBranches(local: LocalNode, opts: LayoutOptions): LocalNode | null {
+  const firstRow = local.node.label.length > 0 ? opts.rowHeight - opts.fontSize - opts.labelGap : opts.rowHeight
+  if (firstRow <= 0 || local.children.length < 2) return null
+  let moved = false
+  const extend = (n: LocalNode, rows: number, slope: number): LocalNode => {
+    const index = passThroughIndex(n.node)
+    const x = slope * (firstRow + rows * opts.rowHeight)
+    const dx = x - n.localX
+    if (index < 0) {
+      if (dx * slope <= 0) return n // already further out than that
+      moved = true
+      return shiftLocal(n, dx)
+    }
+    return { ...n, children: n.children.map((c, i) => (i === index ? extend(c, rows + 1, slope) : c)) }
+  }
+  const last = local.children.length - 1
+  const children = local.children.map((c, i) =>
+    (i === 0 || i === last) && passThroughIndex(c.node) >= 0 ? extend(c, 0, c.localX / firstRow) : c,
+  )
+  return moved ? { ...local, children } : null
+}
+
+/** The outline of a finished subtree, row by row. */
+function contoursOf(root: LocalNode, opts: LayoutOptions): Contours {
+  const contours: Contours = { left: [], right: [] }
+  const cover = (row: number, x: number, width: number) => {
+    contours.left[row] = Math.min(contours.left[row] ?? Infinity, x - width / 2)
+    contours.right[row] = Math.max(contours.right[row] ?? -Infinity, x + width / 2)
+  }
+  const visit = (n: LocalNode, row: number) => {
+    cover(row, n.localX, measureLabelWidth(n.node, opts))
+    if (n.node.isTriangle) {
+      for (let i = 1; i <= triangleHangLevels(opts); i++) cover(row + i, n.localX, measureYieldWidth(n.node, opts))
+    }
+    n.children.forEach((c) => visit(c, row + 1))
+  }
+  visit(root, 0)
+  return contours
 }
 
 function shiftLocal(n: LocalNode, dx: number): LocalNode {

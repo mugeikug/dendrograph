@@ -334,6 +334,8 @@
       <li><a href="#style">Italic and bold</a></li>
       <li><a href="#arrow">Movement arrows</a></li>
       <li><a href="#linestyle">Arrow and connector styles (advanced)</a></li>
+      <li><a href="#treesize">Proportions of the tree</a></li>
+      <li><a href="#branchstyle">Branch width and line type (advanced)</a></li>
       <li><a href="#escape">Writing the symbols themselves</a></li>
       <li><a href="#math">Formulas and feature structures (advanced)</a></li>
       <li><a href="#adjust">Adjusting the tree</a></li>
@@ -425,9 +427,44 @@
       </div>
     </section>
 
+    <section class="entry" id="treesize">
+      <h2>Proportions of the tree</h2>
+      <p class="desc">After the tree, write <code>\treesize[height, width]</code> to set the proportions of the whole tree. (100% is normal; the text size does not change.) A single value sets the height; to change only the width, write <code>\treesize[, 90%]</code>. This takes priority over the Width and Height fields.</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]
+\treesize[75%, 90%]</div>
+        <div class="result"><span class="k">Result</span>The tree is drawn at 75% of its height and 90% of its width.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="branchstyle">
+      <h2>Branch width and line type (advanced)</h2>
+      <p class="desc">After the tree, write <code>\branchstyle[width, line]</code> to set the look of all the branches. To change the branches of one node only, put <code>@name</code> right after the <code>]</code> that closes it, and refer to it with <code>\branchstyle[...]{name}</code>. You can give the width or the line type alone.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Width</strong>: in points, as in <code>2pt</code>. This takes priority over the Branch width field</li>
+        <li><strong>Line</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code> / <code>none</code> (not drawn)</li>
+        <li><strong>One <code>[ ]</code></strong>: applies to all the branches, as in <code>\branchstyle[2pt, dashed]{1}</code></li>
+        <li><strong>Two or more <code>[ ]</code></strong>: apply to the branches from left to right; an empty <code>[]</code> changes nothing. For the left branch only, write <code>\branchstyle[2pt, dashed][]{1}</code>; for the right one only, <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
+        <li>For a triangle, the first <code>[ ]</code> sets the lines of the triangle</li>
+        <li>Settings with a <code>{name}</code> take priority over those for the whole tree</li>
+      </ul>
+      <div class="example">
+        <div class="code">[CP [NP! which book] [VP buy t]]@1
+\branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
+        <div class="result"><span class="k">Result</span>Of the branches below CP, the left one is dashed and 2pt wide, and the right one dotted and 1.5pt wide.</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">To make a branch one row longer, put a node without a label in between and hide its spare branch with <code>none</code>. If the two parts have the same width and line type, they are drawn as one straight line.</p>
+      <div class="example">
+        <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
+\branchstyle[none][dashed]{1}
+\branchstyle[][dashed]{2}</div>
+        <div class="result"><span class="k">Result</span>A single dashed line runs from CP to VP on the row below.</div>
+      </div>
+    </section>
+
     <section class="entry" id="escape">
       <h2>Writing the symbols themselves</h2>
-      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>.</p>
+      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>. <code>@</code> is special only right after <code>]</code>, so you can write it as it is.</p>
     </section>
 
     <section class="entry" id="math">

@@ -4,9 +4,12 @@ import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToSvg } from '../core/mathRender'
 import type { Connector } from '../core/movement'
-import { ptToPx, resolveLineStyle, type LineStyleSpec, type LineType } from '../core/lineStyle'
+import { branchStyleOf } from '../core/branchStyle'
+import { dashArray, ptToPx, resolveLineStyle, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
   nodeGeometry,
+  branchStartY,
+  treeBranches,
   resolveConnectorBendPoint,
   connectorObstacles,
   connectorEnds,
@@ -19,14 +22,14 @@ import {
 
 export type { Adjustments, NodeAdjustment, ArrowAdjustments, AspectScale } from './geometry'
 
-/** Solid lines need no `stroke-dasharray`; dashed/dotted patterns scale with the
- *  line's own width so a thick dashed connector doesn't look like a row of tiny
- *  ticks. Dotted uses a zero-length dash with a round line cap, the standard SVG
- *  trick for evenly-spaced round dots. */
-function dashArray(lineType: LineType, widthPx: number): string | undefined {
-  if (lineType === 'solid') return undefined
-  if (lineType === 'dashed') return `${widthPx * 4} ${widthPx * 2.5}`
-  return `0 ${widthPx * 2.5}`
+function strokeProps(widthPt: number, lineType: LineType) {
+  const strokeWidth = ptToPx(widthPt)
+  return {
+    stroke: 'black',
+    strokeWidth,
+    strokeDasharray: dashArray(lineType, strokeWidth),
+    strokeLinecap: lineType === 'dotted' ? ('round' as const) : undefined,
+  }
 }
 
 interface TreeCanvasProps {
@@ -199,6 +202,8 @@ function DraggableNode({
     if (dragState.current?.pointerId === e.pointerId) dragState.current = null
   }
 
+  const outline = branchStyleOf(n.node, 0, opts.branchWidthPt)
+
   // Generous invisible hit area covering the label, plus -- for a triangle -- the
   // triangle body and its yield text, each shaped to fit. Not one bounding box: a
   // triangle is often much wider than its label, and a box spanning its whole width at
@@ -246,12 +251,13 @@ function DraggableNode({
       {hasLabel && <LabelText segments={n.node.label} x={pos.x} y={g.labelY} fontSize={opts.fontSize} opts={opts} />}
       {n.node.isTriangle && (
         <>
-          <polygon
-            points={`${pos.x},${g.triangleApexY} ${pos.x - n.width / 2},${g.triangleBaseY} ${pos.x + n.width / 2},${g.triangleBaseY}`}
-            fill="none"
-            stroke="black"
-            strokeWidth={ptToPx(opts.branchWidthPt)}
-          />
+          {outline.lineType !== 'none' && (
+            <polygon
+              points={`${pos.x},${g.triangleApexY} ${pos.x - n.width / 2},${g.triangleBaseY} ${pos.x + n.width / 2},${g.triangleBaseY}`}
+              fill="none"
+              {...strokeProps(outline.widthPt, outline.lineType)}
+            />
+          )}
           {n.node.triangleYield && (
             <LabelText segments={n.node.triangleYield} x={pos.x} y={g.yieldTextY} fontSize={opts.fontSize} opts={opts} />
           )}
@@ -278,32 +284,8 @@ function TreeNodeSvg({
   scaleX: number
   scaleY: number
 }) {
-  const pos = resolvePos(n, adjustments, scaleX, scaleY)
-  const g = nodeGeometry(pos.y, opts, n.node.label.length > 0)
-  // A tall math label (e.g. a multi-row feature matrix) can reach past the label row's
-  // normal childEdgeY -- start the edge below it instead, or the line would cut through
-  // the formula. `layout.ts` already reserves extra room below this row for exactly
-  // this case, so pushing the edge start down here never collides with the child row.
-  const mathHeight = measureLabelHeight(n.node, opts)
-  const edgeStartY = mathHeight > 0 ? Math.max(g.childEdgeY, pos.y + mathHeight + opts.labelGap) : g.childEdgeY
-
   return (
     <g>
-      {n.children.map((child) => {
-        const childPos = resolvePos(child, adjustments, scaleX, scaleY)
-        return (
-          <line
-            key={child.node.path}
-            x1={pos.x}
-            y1={edgeStartY}
-            x2={childPos.x}
-            y2={nodeGeometry(childPos.y, opts).topY}
-            stroke="black"
-            strokeWidth={ptToPx(opts.branchWidthPt)}
-          />
-        )
-      })}
-
       <DraggableNode
         n={n}
         opts={opts}
@@ -565,6 +547,21 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
       style={{ background: 'white' }}
     >
       <g transform={`translate(${padding}, ${padding})`}>
+        {/* All branches first, so that every node can be grabbed on top of them. */}
+        {treeBranches(layout, adjustments, options).map(({ from, to, widthPt, lineType }) => {
+          const start = resolvePos(from, adjustments, scaleX, scaleY)
+          const end = resolvePos(to, adjustments, scaleX, scaleY)
+          return (
+            <line
+              key={to.node.path}
+              x1={start.x}
+              y1={branchStartY(from, start.y, options)}
+              x2={end.x}
+              y2={end.y}
+              {...strokeProps(widthPt, lineType)}
+            />
+          )
+        })}
         <TreeNodeSvg
           n={layout.root}
           opts={options}

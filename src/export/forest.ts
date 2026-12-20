@@ -27,20 +27,34 @@ function segmentsToLatex(segments: LabelSegment[] | undefined): string {
     .join('')
 }
 
-function nodeToForest(node: TreeNode, indent: string): string {
+/** forest options for the branch leading down to a node's `index`-th child, where the
+ *  notation says something about it (forest keeps an edge's look on the child). */
+function edgeOptions(parent: TreeNode, index: number): string {
+  const style = parent.branchStyles?.[index]
+  if (!style) return ''
+  if (style.lineType === 'none') return ', no edge'
+  const parts = [
+    style.lineType && style.lineType !== 'solid' ? style.lineType : '',
+    style.widthPt !== undefined ? `line width=${style.widthPt}pt` : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? `, edge={${parts.join(', ')}}` : ''
+}
+
+function nodeToForest(node: TreeNode, indent: string, options = ''): string {
   // Labels are wrapped in {} so a literal "[" or "]" in the text (e.g. from a leaf
   // read verbatim) can't be mistaken for forest's own tree-structure brackets.
-  const label = `{${segmentsToLatex(node.label)}}`
+  const label = `{${segmentsToLatex(node.label)}}${options}`
   if (node.isTriangle) {
     const yieldText = `{${segmentsToLatex(node.triangleYield)}}`
-    // NOTE: `roof` is forest's linguistics-library option for drawing a triangle from
-    // a node to its child; verify against an actual forest compile (see Phase 4 notes).
-    return `${indent}[${label}, roof\n${indent}  [${yieldText}]\n${indent}]`
+    // `roof` (linguistics library) turns the edge *above* the node it is given to into a
+    // triangle, so it belongs on the yield, not on the phrase (checked by compiling).
+    // A roof is a path of its own that `no edge` also removes.
+    return `${indent}[${label}\n${indent}  [${yieldText}, roof${edgeOptions(node, 0)}]\n${indent}]`
   }
   if (node.children.length === 0) {
     return `${indent}[${label}]`
   }
-  const children = node.children.map((c) => nodeToForest(c, `${indent}  `)).join('\n')
+  const children = node.children.map((c, i) => nodeToForest(c, `${indent}  `, edgeOptions(node, i))).join('\n')
   return `${indent}[${label}\n${children}\n${indent}]`
 }
 

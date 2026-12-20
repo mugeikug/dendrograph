@@ -2,9 +2,11 @@ import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
 import type { Connector } from '../core/movement'
+import { branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
 import {
   nodeGeometry,
+  treeBranches,
   resolveConnectorBendPoint,
   connectorObstacles,
   connectorEnds,
@@ -66,8 +68,8 @@ function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string 
  *  (`wps:wsp`, for `insertOoxml`/`InsertXML` and .docx) or as plain DrawingML shapes
  *  (`a:sp`/`a:cxnSp`, for the "Art::GVML ClipFormat" clipboard package -- see gvml.ts). */
 export type ShapeSpec =
-  | { kind: 'line'; id: number; name: string; x1: number; y1: number; x2: number; y2: number; strokeWidthEmu: number }
-  | { kind: 'triangle'; id: number; name: string; x: number; y: number; w: number; h: number; strokeWidthEmu: number }
+  | { kind: 'line'; id: number; name: string; x1: number; y1: number; x2: number; y2: number; strokeWidthEmu: number; lineType: LineType }
+  | { kind: 'triangle'; id: number; name: string; x: number; y: number; w: number; h: number; strokeWidthEmu: number; lineType: LineType }
   | { kind: 'text'; id: number; name: string; segments: LabelSegment[]; x: number; y: number; w: number; h: number }
   | {
       kind: 'connector'
@@ -90,6 +92,11 @@ export interface TreeShapes {
   shapes: ShapeSpec[]
 }
 
+/** Goes right after the line's fill in `a:ln` (the schema fixes the order). */
+function dashXml(lineType: LineType): string {
+  return lineType === 'solid' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
+}
+
 /** Inner `a:xfrm` + geometry + fill/line of a shape's `spPr`, shared verbatim by both
  *  the WordprocessingML (`wps:spPr`) and DrawingML (`a:spPr`) serializations. */
 export function spPrBody(s: ShapeSpec): string {
@@ -103,7 +110,7 @@ export function spPrBody(s: ShapeSpec): string {
       return `
     <a:xfrm${flip}><a:off x="${left}" y="${top}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>
     <a:prstGeom prst="line"><a:avLst/></a:prstGeom>
-    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
+    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType)}</a:ln>
   `
     }
     case 'triangle':
@@ -111,7 +118,7 @@ export function spPrBody(s: ShapeSpec): string {
     <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
     <a:prstGeom prst="triangle"><a:avLst/></a:prstGeom>
     <a:noFill/>
-    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>
+    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType)}</a:ln>
   `
     case 'text':
       return `
@@ -206,7 +213,6 @@ function connectorSpPrBody(
     shape === 'square'
       ? `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo><a:lnTo><a:pt x="${local(corner1).x}" y="${local(corner1).y}"/></a:lnTo><a:lnTo><a:pt x="${local(corner2).x}" y="${local(corner2).y}"/></a:lnTo><a:lnTo><a:pt x="${lTo.x}" y="${lTo.y}"/></a:lnTo>`
       : `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo><a:quadBezTo><a:pt x="${lBend.x}" y="${lBend.y}"/><a:pt x="${lTo.x}" y="${lTo.y}"/></a:quadBezTo>`
-  const dashXml = lineType === 'solid' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
   const headEndType = headFrom === 'arrow' ? 'triangle' : 'none'
   const tailEndType = headTo === 'arrow' ? 'triangle' : 'none'
   return `
@@ -223,7 +229,7 @@ function connectorSpPrBody(
     <a:noFill/>
     <a:ln w="${strokeWidthEmu}">
       <a:solidFill><a:srgbClr val="000000"/></a:solidFill>
-      ${dashXml}
+      ${dashXml(lineType)}
       <a:headEnd type="${headEndType}"${headEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
       <a:tailEnd type="${tailEndType}"${tailEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
     </a:ln>
@@ -321,7 +327,12 @@ export function buildTreeShapes(
   // shapes keep their normal, undistorted size -- matching the SVG preview's approach.
   const scaleX = exportOptions.scaleX ?? 1
   const scaleY = exportOptions.scaleY ?? 1
-  const branchWidthEmu = Math.round(ptToPx(layoutOptions.branchWidthPt) * EMU_PER_PX)
+  const strokeEmu = (widthPt: number) => Math.round(ptToPx(widthPt) * EMU_PER_PX)
+  const branchesByPath = new Map<string, BranchLine[]>()
+  for (const line of treeBranches(layout, adjustments, layoutOptions)) {
+    const path = line.from.node.path
+    branchesByPath.set(path, [...(branchesByPath.get(path) ?? []), line])
+  }
 
   const px = (v: number) => v + padding
   const emu = (v: number) => Math.round(px(v) * EMU_PER_PX) // absolute position (includes padding offset)
@@ -348,10 +359,9 @@ export function buildTreeShapes(
       ? Math.max(g.childEdgeY + layoutOptions.fontSize * 0.3, mathHeight > 0 ? pos.y + mathHeight + layoutOptions.labelGap : 0)
       : g.childEdgeY
 
-    for (const child of n.children) {
-      const childPos = resolvePos(child, adjustments, scaleX, scaleY)
-      const childTopY = nodeGeometry(childPos.y, layoutOptions).topY
-      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emu(pos.x), y1: emu(edgeStartY), x2: emu(childPos.x), y2: emu(childTopY), strokeWidthEmu: branchWidthEmu })
+    for (const { to, widthPt, lineType } of branchesByPath.get(n.node.path) ?? []) {
+      const end = resolvePos(to, adjustments, scaleX, scaleY)
+      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emu(pos.x), y1: emu(edgeStartY), x2: emu(end.x), y2: emu(end.y), strokeWidthEmu: strokeEmu(widthPt), lineType })
     }
 
     if (hasLabel) {
@@ -373,7 +383,8 @@ export function buildTreeShapes(
     }
 
     if (n.node.isTriangle) {
-      shapes.push({
+      const { widthPt, lineType } = branchStyleOf(n.node, 0, layoutOptions.branchWidthPt)
+      if (lineType !== 'none') shapes.push({
         kind: 'triangle',
         id: nextId++,
         name: 'Triangle',
@@ -384,7 +395,8 @@ export function buildTreeShapes(
         y: emu(edgeStartY),
         w: emuSize(n.width),
         h: emuSize(g.triangleBaseY - edgeStartY),
-        strokeWidthEmu: branchWidthEmu,
+        strokeWidthEmu: strokeEmu(widthPt),
+        lineType,
       })
       if (n.node.triangleYield) {
         shapes.push({

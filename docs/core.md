@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.1.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.2.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -23,7 +23,7 @@ const measureText = (text, fontSize) => {
 }
 
 try {
-  const tree = parseTree('[S [NP△ the boy] [VP danced_{V} yesterday]]')
+  const tree = parseTree('[S [NP! the boy] [VP danced_{V} yesterday]]')
   const { root, width, height, nodesByPath } = layoutTree(tree, { fontSize: 16, measureText })
   const connectors = detectConnectors(tree)
   // root をたどって SVG を描く
@@ -38,6 +38,7 @@ try {
 ブラケット記法を読み、木（`TreeNode`）を返します。記法に誤りがあると `ParseError` を投げます（戻り値ではありません）。
 
 - `message`: 日本語の説明
+- `messageEn`: 同じ内容の英語の説明
 - `position`: 誤りの位置。**0 から数えた**、入力文字列内の添字（JavaScript の文字列の添字と同じ数え方）
 
 `TreeNode` の内容:
@@ -49,6 +50,20 @@ try {
 | `children` | 子の配列 |
 | `isTriangle` / `triangleYield` | 三角形で省略する節点か／三角形の下に書く文字列（`label` と同じ形） |
 | `arrowTag` | 移動の印（`~tag`）の名前 |
+| `branchTag` / `branchStyles` | `]@名前` の名前／`\branchstyle` の指定（下の `branchLines` と `branchStyleOf` で読む） |
+
+### `parseDocument(input)`
+
+木に加えて、木の後ろに書かれた図全体の指定も返します。誤りがあるときは `parseTree` と同じです。
+
+| 項目 | 意味 |
+|---|---|
+| `tree` | `parseTree` の戻り値と同じ |
+| `treeSize` | `\treesize` の指定 `{ height?, width? }`。100% が `1`。書かれていない項目は無い |
+| `branchWidthPt` | 全部の枝に共通の太さの指定（pt）。無ければ `undefined` |
+| `lineStyles` | `\linestyle` の指定（`Map`）。`resolveLineStyle(tag, lineStyles, 枝の太さpt)` で読む |
+
+縦横の比率は、`layoutTree` の結果の `x` と `y` に掛けます。文字の大きさ、`labelGap`、`triangleHeight`、三角形の幅には掛けません。
 
 ### `layoutTree(tree, options?)`
 
@@ -65,6 +80,22 @@ try {
 | 三角形の下の文字列のベースライン | 底辺 `+ o.fontSize` |
 
 `measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。
+
+### `branchLines(root, defaultWidthPt)`
+
+描くべき枝を `{ from, to, widthPt, lineType }` の配列で返します。`from` と `to` は `layoutTree` の節点で、`lineType` は `solid` / `dashed` / `dotted` です。`none` の枝は含まれません。`none` で枝を伸ばしたところは1本の線にまとまっているので、`children` をたどらずに、この配列のとおりに線を引いてください。
+
+三角形の線の見た目は `branchStyleOf(node, 0, defaultWidthPt)` で分かります（`node` は `TreeNode`。`lineType` が `none` なら描かない）。
+
+`stroke-dasharray` の値は `dashArray(lineType, 太さpx)` で得られます（1pt = 4/3px。`dotted` では `stroke-linecap: round` も必要）。
+
+```js
+const { tree, treeSize, branchWidthPt = 1 } = parseDocument(source)
+const { root } = layoutTree(tree, { measureText })
+for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) {
+  // from から to へ線を引く
+}
+```
 
 ### `detectConnectors(tree)`
 

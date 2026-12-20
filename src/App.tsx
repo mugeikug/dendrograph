@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ParseError, parseLineStyles, parseTree } from './core/parser'
+import { ParseError, parseDocument, type TreeSize } from './core/parser'
 import { defaultLayoutOptions, layoutTree } from './core/layout'
 import { canvasMeasureText } from './core/textWidth'
 import { renderMathToSvg } from './core/mathRender'
@@ -100,18 +100,30 @@ function App() {
     }
   }, [])
 
-  const { tree, layout, options, lineStyles, error } = useMemo(() => {
-    const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: activeEntry.branchWidthPt }
+  const { tree, layout, options, lineStyles, error, treeSize, codeBranchWidthPt } = useMemo(() => {
+    const baseOptions = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: activeEntry.branchWidthPt }
     try {
-      const tree = parseTree(activeEntry.input)
-      // `\linestyle` directives are validated by parseTree itself (it throws the same
-      // ParseError parseLineStyles would), so by the time we get here this can't throw.
-      const lineStyles = parseLineStyles(activeEntry.input)
-      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown }
+      const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(activeEntry.input)
+      // What the notation says wins over the fields below the input box.
+      const options = { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt }
+      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt }
     } catch (e) {
-      return { tree: null, layout: null, options, lineStyles: new Map<string, LineStyleSpec>(), error: e }
+      return {
+        tree: null,
+        layout: null,
+        options: baseOptions,
+        lineStyles: new Map<string, LineStyleSpec>(),
+        error: e,
+        treeSize: {} as TreeSize,
+        codeBranchWidthPt: undefined,
+      }
     }
   }, [activeEntry.input, activeEntry.branchWidthPt])
+
+  const aspectScale: AspectScale = {
+    x: treeSize.width ?? activeEntry.aspectScale.x,
+    y: treeSize.height ?? activeEntry.aspectScale.y,
+  }
 
   // Worded while rendering, not in the memo above, so it follows a language switch.
   const errorMessage =
@@ -271,8 +283,8 @@ function App() {
     setInsertStatus(tr('挿入中...', 'Inserting...'))
     try {
       const ooxml = layoutToOoxml(layout, options, activeEntry.adjustments, connectors, lineStyles, activeEntry.arrowAdjustments, {
-        scaleX: activeEntry.aspectScale.x,
-        scaleY: activeEntry.aspectScale.y,
+        scaleX: aspectScale.x,
+        scaleY: aspectScale.y,
       })
       if (hostKind === 'vsto') {
         await insertOoxmlIntoWordVsto(ooxml)
@@ -293,8 +305,8 @@ function App() {
   const currentTreeShapes = () =>
     layout
       ? buildTreeShapes(layout, options, activeEntry.adjustments, connectors, lineStyles, activeEntry.arrowAdjustments, {
-          scaleX: activeEntry.aspectScale.x,
-          scaleY: activeEntry.aspectScale.y,
+          scaleX: aspectScale.x,
+          scaleY: aspectScale.y,
         })
       : null
 
@@ -427,8 +439,8 @@ function App() {
         activeEntry.adjustments,
         lineStyles,
         activeEntry.arrowAdjustments,
-        activeEntry.aspectScale.x,
-        activeEntry.aspectScale.y,
+        aspectScale.x,
+        aspectScale.y,
       )
     : { width: 0, height: 0 }
 
@@ -513,7 +525,8 @@ function App() {
               min={10}
               max={400}
               step={5}
-              value={Math.round(activeEntry.aspectScale.x * 100)}
+              value={Math.round(aspectScale.x * 100)}
+              disabled={treeSize.width !== undefined}
               onChange={(e) => handleAspectScaleChange('x', e.target.value)}
             />
             <span>%</span>
@@ -524,7 +537,8 @@ function App() {
               min={10}
               max={400}
               step={5}
-              value={Math.round(activeEntry.aspectScale.y * 100)}
+              value={Math.round(aspectScale.y * 100)}
+              disabled={treeSize.height !== undefined}
               onChange={(e) => handleAspectScaleChange('y', e.target.value)}
             />
             <span>%</span>
@@ -545,11 +559,21 @@ function App() {
               min={0.25}
               max={10}
               step={0.25}
-              value={activeEntry.branchWidthPt}
+              value={options.branchWidthPt}
+              disabled={codeBranchWidthPt !== undefined}
               onChange={(e) => handleBranchWidthChange(e.target.value)}
             />
             <span>pt</span>
           </div>
+
+          {(treeSize.width !== undefined || treeSize.height !== undefined || codeBranchWidthPt !== undefined) && (
+            <p className="hint">
+              {tr(
+                '灰色の欄には、ブラケット記法欄で指定した値が使われています。',
+                'Greyed-out fields show values set in the bracket notation.',
+              )}
+            </p>
+          )}
 
           <div id="toolbar">
             <button
@@ -618,8 +642,8 @@ function App() {
                 arrowAdjustments={activeEntry.arrowAdjustments}
                 onAdjustArrow={handleAdjustArrow}
                 onResetArrow={handleResetArrow}
-                scaleX={activeEntry.aspectScale.x}
-                scaleY={activeEntry.aspectScale.y}
+                scaleX={aspectScale.x}
+                scaleY={aspectScale.y}
               />
             </ZoomPanViewport>
           )}

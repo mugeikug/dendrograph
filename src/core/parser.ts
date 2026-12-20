@@ -1,3 +1,4 @@
+import { applyBranchStyles, type BranchLineType, type BranchStyleDirective, type BranchStyleSpec } from './branchStyle'
 import type { LabelSegment, TreeNode } from './treeModel'
 import type { ConnectorShape, EndMarker, LineStyleSpec, LineType } from './lineStyle'
 
@@ -249,6 +250,18 @@ function parseLabelToken(
   return { rest, isTriangle, arrowTag }
 }
 
+/** Reads the `@name` / `@{name with spaces}` written directly after a closing bracket,
+ *  if there is one. With a space before it, "@name" is an ordinary word as always. */
+function readBranchTag(s: ParserState): string | undefined {
+  const m = /^@(?:\{([^{}]*)\}|([^\s[\]{}\\@]+))/.exec(s.input.slice(s.pos, s.pos + 200))
+  if (!m) {
+    if (s.input[s.pos] !== '@') return undefined
+    throw new ParseError('"]@" の後に名前(番号など)が必要です', 'A name (such as a number) is needed after "]@"', s.pos)
+  }
+  s.pos += m[0].length
+  return (m[1] ?? m[2]).trim()
+}
+
 function parseNode(s: ParserState, path: string): TreeNode {
   if (s.input[s.pos] !== '[') {
     throw new ParseError(`"[" が必要です`, '"[" expected', s.pos)
@@ -287,6 +300,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
       .trim()
       .replace(/\s+/g, ' ')
     s.pos++ // consume ']'
+    const branchTag = readBranchTag(s)
     return {
       path,
       label,
@@ -294,6 +308,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
       isTriangle: true,
       triangleYield: yieldRaw.length > 0 ? parseLabelSegments(yieldRaw) : undefined,
       arrowTag,
+      ...(branchTag !== undefined && { branchTag }),
     }
   }
 
@@ -326,11 +341,12 @@ function parseNode(s: ParserState, path: string): TreeNode {
     }
   }
 
-  return { path, label, children, isTriangle: false, arrowTag }
+  const branchTag = readBranchTag(s)
+  return { path, label, children, isTriangle: false, arrowTag, ...(branchTag !== undefined && { branchTag }) }
 }
 
 // `\linestyle[shape, headTo, headFrom, width, lineType]{tag}` -- written after the
-// tree to override a `~tag` connector's look (see `parseLineStyles`). Matched with the
+// tree to override a `~tag` connector's look (see `parseDocument`). Matched with the
 // sticky flag so `readLineStyleDirectiveAt` can check "does one start exactly here".
 const LINESTYLE_RE = /\\linestyle\s*\[\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*([\d.]+)\s*pt\s*,\s*(\w+)\s*\]\s*\{([^}]*)\}/y
 
@@ -351,8 +367,7 @@ function assertOneOf<T extends string>(value: string, allowed: readonly T[], wha
 
 /** Reads one `\linestyle[...]{...}` directive starting exactly at `s.pos`, if there is
  *  one; returns its parsed spec + tag and advances `s.pos` past it. Returns `null`
- *  (without moving `s.pos`) if there isn't one here -- used both to validate/skip the
- *  directives after the tree in `parseTree`, and to collect them in `parseLineStyles`. */
+ *  (without moving `s.pos`) if there isn't one here. */
 function readLineStyleDirectiveAt(s: ParserState): { tag: string; spec: LineStyleSpec } | null {
   LINESTYLE_RE.lastIndex = s.pos
   const m = LINESTYLE_RE.exec(s.input)
@@ -370,44 +385,128 @@ function readLineStyleDirectiveAt(s: ParserState): { tag: string; spec: LineStyl
   return { tag, spec }
 }
 
-export function parseTree(input: string): TreeNode {
+// The other directives, also written after the tree:
+//   \treesize[height, width]            e.g. \treesize[80%, 60%]  \treesize[80%]  \treesize[, 60%]
+//   \branchstyle[width, line][...]{tag} e.g. \branchstyle[2pt, dashed][]{1}  \branchstyle[2pt]
+const TREESIZE_RE = /\\treesize\s*\[([^[\]]*)\]/y
+const BRANCHSTYLE_RE = /\\branchstyle((?:\s*\[[^[\]]*\])+)(?:\s*\{([^{}]*)\})?/y
+const PERCENT_RE = /^(\d+(?:\.\d+)?|\.\d+)\s*%$/
+const POINTS_RE = /^(\d+(?:\.\d+)?|\.\d+)\s*pt$/
+const BRANCH_LINE_TYPES: BranchLineType[] = [...LINE_TYPES, 'none']
+
+/** Height/width of the whole tree as factors (1 = 100%); a part left out is not given. */
+export interface TreeSize {
+  height?: number
+  width?: number
+}
+
+function readTreeSizeAt(s: ParserState): TreeSize | null {
+  TREESIZE_RE.lastIndex = s.pos
+  const m = TREESIZE_RE.exec(s.input)
+  if (!m) return null
+  const parts = m[1].split(',').map((part) => part.trim())
+  const factors = parts.map((part) => {
+    if (part === '') return undefined
+    const value = Number(PERCENT_RE.exec(part)?.[1]) / 100
+    if (value > 0) return value
+    throw new ParseError(
+      `\\treesize には 80% のように0より大きい割合を書いてください: "${part}"`,
+      `\\treesize takes percentages above 0, such as 80%: "${part}"`,
+      s.pos,
+    )
+  })
+  if (factors.length > 2) {
+    throw new ParseError(
+      '\\treesize に書けるのは [縦, 横] の2つまでです',
+      '\\treesize takes at most two values: [height, width]',
+      s.pos,
+    )
+  }
+  s.pos = TREESIZE_RE.lastIndex
+  const size: TreeSize = {}
+  if (factors[0] !== undefined) size.height = factors[0]
+  if (factors[1] !== undefined) size.width = factors[1]
+  return size
+}
+
+function parseBranchSpec(source: string, position: number): BranchStyleSpec {
+  const spec: BranchStyleSpec = {}
+  for (const part of source.split(',').map((p) => p.trim())) {
+    if (part === '') continue
+    const widthPt = Number(POINTS_RE.exec(part)?.[1])
+    if (widthPt > 0 && spec.widthPt === undefined) spec.widthPt = widthPt
+    else if ((BRANCH_LINE_TYPES as string[]).includes(part) && spec.lineType === undefined) spec.lineType = part as BranchLineType
+    else {
+      throw new ParseError(
+        `\\branchstyle の [ ] には、太さ(2pt など)と線種(${BRANCH_LINE_TYPES.join(' / ')})を1つずつ書けます: "${part}"`,
+        `Each [ ] in \\branchstyle takes one width (such as 2pt) and one line type (${BRANCH_LINE_TYPES.join(' / ')}): "${part}"`,
+        position,
+      )
+    }
+  }
+  return spec
+}
+
+function readBranchStyleAt(s: ParserState): BranchStyleDirective | null {
+  BRANCHSTYLE_RE.lastIndex = s.pos
+  const m = BRANCHSTYLE_RE.exec(s.input)
+  if (!m) return null
+  const specs = [...m[1].matchAll(/\[([^[\]]*)\]/g)].map((g) => parseBranchSpec(g[1], s.pos))
+  s.pos = BRANCHSTYLE_RE.lastIndex
+  return m[2] === undefined ? { specs } : { specs, tag: m[2].trim() }
+}
+
+/** Everything one notation text says. */
+export interface ParsedDocument {
+  tree: TreeNode
+  lineStyles: Map<string, LineStyleSpec>
+  treeSize: TreeSize
+  /** Width given to all branches at once by an untagged, single-spec `\branchstyle`.
+   *  Movement arrows follow it too, as they follow the app's branch-width field. */
+  branchWidthPt?: number
+}
+
+/** Reads a tree and the directives after it. For repeated directives, later ones win. */
+export function parseDocument(input: string): ParsedDocument {
   const s: ParserState = { input, pos: 0 }
   skipWs(s)
   if (s.pos >= s.input.length) {
     throw new ParseError('入力が空です', 'The input is empty', s.pos)
   }
-  const node = parseNode(s, '0')
-  skipWs(s)
-  // Zero or more \linestyle directives may follow the tree -- validated (so a typo
-  // still errors here) but otherwise ignored; `parseLineStyles` does the real
-  // extraction. Kept as a separate pass so callers that only need the tree (most
-  // existing call sites, and every pre-Phase-7 test) don't have to change.
-  while (readLineStyleDirectiveAt(s)) {
+  const tree = parseNode(s, '0')
+  const lineStyles = new Map<string, LineStyleSpec>()
+  const branchStyles: BranchStyleDirective[] = []
+  const treeSize: TreeSize = {}
+  for (;;) {
     skipWs(s)
+    const line = readLineStyleDirectiveAt(s)
+    if (line) {
+      lineStyles.set(line.tag, line.spec)
+      continue
+    }
+    const size = readTreeSizeAt(s)
+    if (size) {
+      Object.assign(treeSize, size)
+      continue
+    }
+    const branch = readBranchStyleAt(s)
+    if (!branch) break
+    branchStyles.push(branch)
   }
   if (s.pos < s.input.length) {
     const extra = s.input.slice(s.pos, s.pos + 20)
     throw new ParseError(`余分な文字があります: "${extra}"`, `Unexpected text after the tree: "${extra}"`, s.pos)
   }
-  return node
+  applyBranchStyles(tree, branchStyles)
+  const uniform = branchStyles.filter((d) => d.tag === undefined && d.specs.length === 1 && d.specs[0].widthPt !== undefined)
+  return { tree, lineStyles, treeSize, branchWidthPt: uniform.at(-1)?.specs[0].widthPt }
 }
 
-/** Collects every `\linestyle[...]{tag}` directive in `input` into a tag -> spec map.
- *  Scans the whole string independently of tree structure (directives are only ever
- *  meaningful after the tree, but nothing stops a literal-minded scan from finding one
- *  anywhere) -- simpler than threading parser state between this and `parseTree`, and
- *  in practice `\linestyle[...]` never occurs inside real label text. Later directives
- *  for the same tag overwrite earlier ones. */
+export function parseTree(input: string): TreeNode {
+  return parseDocument(input).tree
+}
+
+/** The `\linestyle[...]{tag}` directives in `input`, as a tag -> spec map. */
 export function parseLineStyles(input: string): Map<string, LineStyleSpec> {
-  const styles = new Map<string, LineStyleSpec>()
-  const s: ParserState = { input, pos: 0 }
-  while (s.pos < input.length) {
-    const found = readLineStyleDirectiveAt(s)
-    if (found) {
-      styles.set(found.tag, found.spec)
-    } else {
-      s.pos++
-    }
-  }
-  return styles
+  return parseDocument(input).lineStyles
 }

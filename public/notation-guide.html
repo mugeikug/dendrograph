@@ -334,6 +334,8 @@
       <li><a href="#style">イタリック・ボールド</a></li>
       <li><a href="#arrow">移動の矢印</a></li>
       <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
+      <li><a href="#treesize">図の縦横の比率</a></li>
+      <li><a href="#branchstyle">枝の太さと線種</a></li>
       <li><a href="#escape">記号自体を書く</a></li>
       <li><a href="#math">数式・素性構造</a></li>
       <li><a href="#other">その他の操作</a></li>
@@ -424,9 +426,44 @@
       </div>
     </section>
 
+    <section class="entry" id="treesize">
+      <h2>図の縦横の比率</h2>
+      <p class="desc">木の後ろに <code>\treesize[縦, 横]</code> と書くと、樹形図全体の縦横の比率を指定できます(100%が標準。文字の大きさは変わりません)。1つだけ書くと縦の指定になり、横だけ変えたいときは <code>\treesize[, 90%]</code> と書きます。「横 / 縦」欄より、この指定が優先されます。</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]
+\treesize[75%, 90%]</div>
+        <div class="result"><span class="k">結果</span>縦が75%、横が90%になります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="branchstyle">
+      <h2>枝の太さと線種(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\branchstyle[太さ, 線種]</code> と書くと、すべての枝の見た目を指定できます。特定の節点の枝だけを変えるには、その節点を閉じる <code>]</code> の直後に <code>@名前</code> を付け、<code>\branchstyle[...]{名前}</code> で指します。太さと線種は片方だけでも構いません。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>太さ</strong>: <code>2pt</code> のようにpt単位。「枝の太さ」欄より優先されます</li>
+        <li><strong>線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code> / <code>none</code>(線を描かない)</li>
+        <li><strong><code>[ ]</code> が1つ</strong>: すべての枝に適用。例: <code>\branchstyle[2pt, dashed]{1}</code></li>
+        <li><strong><code>[ ]</code> が2つ以上</strong>: 左の枝から順に適用し、空の <code>[]</code> は指定なし。左の枝だけなら <code>\branchstyle[2pt, dashed][]{1}</code>、右の枝だけなら <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
+        <li>三角ノードでは、1つ目の指定が三角形の線に適用されます</li>
+        <li><code>{名前}</code> のない全体の指定と重なったときは、<code>{名前}</code> 付きの指定が優先されます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[CP [NP! which book] [VP buy t]]@1
+\branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
+        <div class="result"><span class="k">結果</span>CPから下がる枝のうち、左が2ptの破線、右が1.5ptの点線になります。</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">枝を1段長く伸ばしたいときは、ラベルのない節点を間に挟み、その余分な枝を <code>none</code> で消します。前後の枝の太さと線種が同じなら、1本の真っ直ぐな線になります。</p>
+      <div class="example">
+        <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
+\branchstyle[none][dashed]{1}
+\branchstyle[][dashed]{2}</div>
+        <div class="result"><span class="k">結果</span>CPから下の段のVPまで、1本の破線が伸びます。</div>
+      </div>
+    </section>
+
     <section class="entry" id="escape">
       <h2>記号自体を書きたいとき</h2>
-      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。</p>
+      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。</p>
     </section>
 
     <section class="entry" id="math">

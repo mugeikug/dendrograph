@@ -1,4 +1,5 @@
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
 import type { ConnectorShape } from '../core/lineStyle'
 
 export interface NodeAdjustment {
@@ -47,6 +48,22 @@ export function nodeGeometry(topY: number, opts: LayoutOptions, hasLabel = true)
     triangleBaseY: childEdgeY + opts.triangleHeight,
     yieldTextY: childEdgeY + opts.triangleHeight + opts.fontSize,
   }
+}
+
+/** Where the branches down from a node start, given its (resolved) top y. A tall math
+ *  label (e.g. a multi-row feature matrix) can reach past the label row's normal
+ *  childEdgeY -- start below it instead, or the line would cut through the formula.
+ *  `layout.ts` already reserves extra room below this row for exactly this case, so this
+ *  never collides with the child row. */
+export function branchStartY(n: LayoutNode, topY: number, opts: LayoutOptions): number {
+  const { childEdgeY } = nodeGeometry(topY, opts, n.node.label.length > 0)
+  const mathHeight = measureLabelHeight(n.node, opts)
+  return mathHeight > 0 ? Math.max(childEdgeY, topY + mathHeight + opts.labelGap) : childEdgeY
+}
+
+/** The branches to draw (see `branchLines`); a node the user has dragged stays a bend. */
+export function treeBranches(layout: LayoutResult, adjustments: Adjustments, opts: LayoutOptions): BranchLine[] {
+  return branchLines(layout.root, opts.branchWidthPt, (path) => path in adjustments)
 }
 
 export interface Point {
@@ -236,14 +253,13 @@ export function connectorObstacles(
       const apex = { x: pos.x, y: g.triangleApexY }
       const bl = { x: pos.x - n.width / 2, y: g.triangleBaseY }
       const br = { x: pos.x + n.width / 2, y: g.triangleBaseY }
-      segments.push({ a: apex, b: bl }, { a: apex, b: br }, { a: bl, b: br })
+      if (branchStyleOf(n.node, 0, opts.branchWidthPt).lineType !== 'none') segments.push({ a: apex, b: bl }, { a: apex, b: br }, { a: bl, b: br })
       if (n.node.triangleYield) boxes.push(textBox(pos.x, n.width, g.yieldTextY))
     }
-    const edgeStartY = mathHeight > 0 ? Math.max(g.childEdgeY, pos.y + mathHeight + opts.labelGap) : g.childEdgeY
-    for (const child of n.children) {
-      const c = resolvePos(child, adjustments, scaleX, scaleY)
-      segments.push({ a: { x: pos.x, y: edgeStartY }, b: { x: c.x, y: nodeGeometry(c.y, opts).topY } })
-    }
+  }
+  for (const { from, to } of treeBranches(layout, adjustments, opts)) {
+    const pos = resolvePos(from, adjustments, scaleX, scaleY)
+    segments.push({ a: { x: pos.x, y: branchStartY(from, pos.y, opts) }, b: resolvePos(to, adjustments, scaleX, scaleY) })
   }
   return { boxes, segments }
 }

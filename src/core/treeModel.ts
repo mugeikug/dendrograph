@@ -1,3 +1,5 @@
+import type { BranchStyleSpec } from './branchStyle'
+
 export type ScriptStyle = 'normal' | 'sub' | 'sup' | 'math' | 'italic' | 'bold'
 
 export interface LabelSegment {
@@ -21,6 +23,12 @@ export interface TreeNode {
   /** Movement-arrow marker (`~tag`). Two nodes sharing the same tag get connected
    *  by an auto-generated arrow -- see core/movement.ts. */
   arrowTag?: string
+  /** Name given to this bracket by `]@name`, for `\branchstyle` to refer to. */
+  branchTag?: string
+  /** What `\branchstyle` says about the lines drawn down from this node: one entry per
+   *  child, or a single one for a triangle's outline. Absent when it says nothing. Read
+   *  it with `branchStyleOf`. */
+  branchStyles?: BranchStyleSpec[]
 }
 
 export function isTerminal(node: TreeNode): boolean {

@@ -25,8 +25,20 @@ describe('treeToForestCode', () => {
 
   it('renders a triangle node with the "roof" option and its yield as the child', () => {
     const code = treeToForestCode(parseTree('[NP△ the very old man]'), { standalone: false })
-    expect(code).toContain('roof')
-    expect(code).toContain('{the very old man}')
+    // On the yield: forest's `roof` reshapes the edge above the node it is given to.
+    expect(code).toContain('[{NP}\n')
+    expect(code).toContain('[{the very old man}, roof]')
+  })
+
+  it('carries \\branchstyle over as edge options', () => {
+    const code = treeToForestCode(
+      parseTree('[S a b [NP! c d]@2]@1 \\branchstyle[none][1.5pt, dashed][]{1} \\branchstyle[dotted]{2}'),
+      { standalone: false },
+    )
+    expect(code).toContain('[{a}, no edge]')
+    expect(code).toContain('[{b}, edge={dashed, line width=1.5pt}]')
+    expect(code).toContain('[{NP}\n')
+    expect(code).toContain('[{c d}, roof, edge={dotted}]')
   })
 
   it('renders subscript and superscript as inline math', () => {
