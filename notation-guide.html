@@ -317,7 +317,7 @@
       <text x="30" y="80" font-size="11" text-anchor="middle">NP</text>
     </svg>
     <div class="hero-text">
-      <p class="eyebrow">記法ガイド</p>
+      <p class="eyebrow">記法ガイド · <a href="notation-guide.en.html" lang="en">English</a></p>
       <h1>ブラケット記法の書き方</h1>
       <p>樹形図はすべて、角括弧を使ったテキスト入力から自動生成されます。ここでは、その書き方を一通り説明します。</p>
     </div>
@@ -374,9 +374,9 @@
 
     <section class="entry" id="triangle">
       <h2>三角ノード(未展開の句)</h2>
-      <p class="desc">ラベルの直後に <code>△</code>(または <code>▲</code> / <code>!</code>)を付けると、内部構造を省略した三角形で描画されます。三角形の中身(yield)は、続けて書いた単語列がそのまま使われます。</p>
+      <p class="desc">ラベルの直後に <code>!</code>(または <code>△</code> / <code>▲</code>)を付けると、内部構造を省略した三角形で描画されます。三角形の中身(yield)は、続けて書いた単語列がそのまま使われます。</p>
       <div class="example">
-        <div class="code">[NP△ the very old man]</div>
+        <div class="code">[NP! the very old man]</div>
         <div class="result"><span class="k">構造</span>NP から三角形が下に伸び、その下に "the very old man" と表示されます。</div>
       </div>
     </section>
@@ -401,7 +401,7 @@
 
     <section class="entry" id="arrow">
       <h2>移動の矢印</h2>
-      <p class="desc">ラベルの末尾に <code>~タグ</code> を付けると、同じタグを持つノードが木の中にちょうど2つあるとき、その間に自動で曲線矢印が引かれます(深い方から浅い方へ)。三角マーカーと組み合わせる場合は <code>ラベル△~タグ</code> の順に書きます。タグにスペースを含めたいときは <code>~{...}</code> のように中括弧で囲みます。同じタグを持つノードが3つ以上ある場合も、深い順に自動で連鎖して(継続循環移動のように)矢印を引きます。</p>
+      <p class="desc">ラベルの末尾に <code>~タグ</code> を付けると、同じタグを持つノードが木の中にちょうど2つあるとき、その間に自動で曲線矢印が引かれます(深い方から浅い方へ)。三角マーカーと組み合わせる場合は <code>ラベル!~タグ</code> の順に書きます。タグにスペースを含めたいときは <code>~{...}</code> のように中括弧で囲みます。同じタグを持つノードが3つ以上ある場合も、深い順に自動で連鎖して(継続循環移動のように)矢印を引きます。</p>
       <div class="example">
         <div class="code">[CP What~1 [C' C [IP you did [VP see t~1]]]]</div>
         <div class="result"><span class="k">構造</span>"t" から "What" へ向かう矢印が自動で引かれます。矢印はプレビュー上でドラッグして曲がり方を調整できます。</div>
