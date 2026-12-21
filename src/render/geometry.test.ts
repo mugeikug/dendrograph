@@ -1,22 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { defaultLayoutOptions, layoutTree, type LayoutNode } from '../core/layout'
 import { detectConnectors } from '../core/movement'
-import { parseTree } from '../core/parser'
+import { parseDocument, parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
 import {
   arrowAnchor,
   arrowEndKey,
+  arrowDrawings,
   arrowMidKey,
   autoLambda,
   clearCurve,
   connectorEnds,
   connectorObstacles,
   curveMidpoint,
+  curvePathData,
   curvePoints,
   curveSegments,
   defaultArrowControlPoint,
   defaultArrowCurve,
   defaultElbowBusPoint,
+  figureBounds,
   figureExtent,
   fitCurveThrough,
   nodeGeometry,
@@ -340,5 +343,34 @@ describe('movement arrow round a phrase whose terminals do not line up', () => {
     expect(e.maxY).toBeGreaterThanOrEqual(Math.max(...pts.map((p) => p.y)))
     expect(e.minX).toBeLessThanOrEqual(Math.min(...pts.map((p) => p.x)))
     expect(e.maxX).toBeGreaterThanOrEqual(Math.max(...pts.map((p) => p.x)))
+  })
+})
+
+describe('arrowDrawings / figureBounds (dendrograph-core)', () => {
+  const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+  const tree = parseTree(`[TP [DP~1 her [D' D [NP picture [PP of [DP the boys]]]]] [TP you [VP like t~1]]]`)
+  const layout = layoutTree(tree, opts)
+  const connectors = detectConnectors(tree)
+
+  it('draws each arrow as the app does with nothing dragged', () => {
+    const [drawing] = arrowDrawings(layout, connectors, { measureText: approximateMeasureText })
+    const { from, to } = connectorEnds(connectors[0], layout, {}, opts, {})
+    const route = resolveConnectorRoute(connectors[0].id, 'curve', from, to, {}, connectorObstacles(layout, {}, opts), layout.height)
+    expect(drawing.from).toEqual(from)
+    expect(drawing.to).toEqual(to)
+    expect(route.shape === 'curve' && drawing.d).toBe(route.shape === 'curve' && curvePathData(from, to, route.curve))
+    expect(drawing.style).toMatchObject({ shape: 'curve', headTo: 'arrow', headFrom: 'none' })
+  })
+
+  it('draws a square connector as three straight legs', () => {
+    const doc = parseDocument(`${'[S [A a~1] [B b~1]]'}\n\\linestyle[square, arrow, none, 1pt, solid]{1}`)
+    const l = layoutTree(doc.tree, opts)
+    const [drawing] = arrowDrawings(l, detectConnectors(doc.tree), opts, doc.lineStyles)
+    expect(drawing.d).toMatch(/^M [\d.,-]+ L [\d.,-]+ L [\d.,-]+ L [\d.,-]+$/)
+  })
+
+  it('gives the box of the tree and its arrows', () => {
+    expect(figureBounds(layout, connectors, { measureText: approximateMeasureText })).toEqual(figureExtent(layout, connectors, opts, {}, new Map(), {}))
+    expect(figureBounds(layout, [], opts)).toEqual({ minX: 0, minY: 0, maxX: layout.width, maxY: layout.height })
   })
 })

@@ -193,6 +193,22 @@ describe('parseTree', () => {
       expect(plainText(tree.triangleYield)).toBe('a very old man')
     })
 
+    it('reads a bare "!" as an unlabeled triangle, just like a bare "△"', () => {
+      for (const src of ['[S [NP Boys] [! {are little}]]', '[S [NP Boys] [△ {are little}]]']) {
+        const tri = parseTree(src).children[1]
+        expect(tri.isTriangle).toBe(true)
+        expect(tri.label).toEqual([])
+        expect(plainText(tri.triangleYield)).toBe('are little')
+      }
+    })
+
+    it('unwraps each yield word\'s braces but leaves math and sub/superscripts alone', () => {
+      const tree = parseTree('[NP△ {a b} c_{1} {d} $x_{2}$ {e}{f}]')
+      expect(tree.triangleYield).toEqual(parseTree('[NP△ a b c_{1} d $x_{2}$ {e}{f}]').triangleYield)
+      expect(tree.triangleYield?.some((g) => g.script === 'math' && g.text === 'x_{2}')).toBe(true)
+      expect(tree.triangleYield?.some((g) => g.script === 'sub' && g.text === '1')).toBe(true)
+    })
+
     it('does not apply the triangle marker to a bare leaf word (only to bracketed labels)', () => {
       // "!" and "△" must stay usable as ordinary leaf text/punctuation.
       const tree = parseTree('[VP Stop!]')

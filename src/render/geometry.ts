@@ -1,6 +1,6 @@
-import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { resolveLineStyle, type ConnectorShape, type LineStyleSpec } from '../core/lineStyle'
+import { resolveLineStyle, type ConnectorShape, type LineStyleSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 
 export interface NodeAdjustment {
@@ -686,4 +686,59 @@ function searchClearCurve(from: Point, to: Point, obstacles: Obstacles, treeHeig
     }
   }
   return best
+}
+
+/** A movement arrow ready to draw (for dendrograph-core, see `arrowDrawings`). */
+export interface ArrowDrawing {
+  connector: Connector
+  /** Start (at `connector.fromPath`, usually the trace) and end, in layout px. */
+  from: Point
+  to: Point
+  /** SVG path data for the line. */
+  d: string
+  /** Its look: `\linestyle` if written for the tag, else the defaults. */
+  style: ResolvedLineStyle
+}
+
+/** Every movement arrow of a laid-out tree, shaped and placed as Dendrograph draws it
+ *  with nothing dragged: ends under the moved phrase and the trace, a curve kept off
+ *  labels and branches. For dendrograph-core; the app itself goes through
+ *  `resolveConnectorRoute` to apply the user's drags. `scaleX`/`scaleY` are the
+ *  tree's stretch factors (`\treesize`), as multiplied into the node positions. */
+export function arrowDrawings(
+  layout: LayoutResult,
+  connectors: Connector[],
+  options: Partial<LayoutOptions> = {},
+  lineStyles: Map<string, LineStyleSpec> = new Map(),
+  scaleX = 1,
+  scaleY = 1,
+): ArrowDrawing[] {
+  const opts = { ...defaultLayoutOptions, ...options }
+  if (connectors.length === 0) return []
+  const obstacles = connectorObstacles(layout, {}, opts, scaleX, scaleY)
+  return connectors.map((connector) => {
+    const { from, to } = connectorEnds(connector, layout, {}, opts, {}, scaleX, scaleY)
+    const style = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt)
+    const route = resolveConnectorRoute(connector.id, style.shape, from, to, {}, obstacles, layout.height * scaleY, scaleX, scaleY)
+    const d =
+      route.shape === 'square'
+        ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`
+        : curvePathData(from, to, route.curve)
+    return { connector, from, to, d, style }
+  })
+}
+
+/** The box the tree and its movement arrows take up, in layout px (for
+ *  dendrograph-core): it reaches left of or above 0 where an arrow swings out past
+ *  the tree, so size the drawing from it rather than from the layout's own width and
+ *  height. */
+export function figureBounds(
+  layout: LayoutResult,
+  connectors: Connector[],
+  options: Partial<LayoutOptions> = {},
+  lineStyles: Map<string, LineStyleSpec> = new Map(),
+  scaleX = 1,
+  scaleY = 1,
+): Extent {
+  return figureExtent(layout, connectors, { ...defaultLayoutOptions, ...options }, {}, lineStyles, {}, scaleX, scaleY)
 }

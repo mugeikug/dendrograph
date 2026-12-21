@@ -7,8 +7,8 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 版ごとに置き場所が決まっています。公開済みの版の中身は変わりません。更新時は新しい版番号の場所に置きます。
 
 ```js
-import { parseTree, layoutTree, detectConnectors, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.2.0/dendrograph-core.js'
+import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
+  'https://mugeikug.github.io/dendrograph/core/v0.3.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -99,7 +99,43 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 
 ### `detectConnectors(tree)`
 
-同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`nodesByPath.get(fromPath)` で位置が分かります。
+同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`fromPath` が痕跡（矢印の始点）、`toPath` が移動先です。
+
+### `arrowDrawings(layout, connectors, options?, lineStyles?, scaleX?, scaleY?)`
+
+移動の矢印を、Dendrograph 本体が手で調整していないときに描くのと同じ形で返します（v0.3.0 から）。各要素は次のとおりです。
+
+| 項目 | 意味 |
+|---|---|
+| `connector` | `detectConnectors` の要素 |
+| `from` / `to` | 始点・終点 `{ x, y }`（px。`layoutTree` の座標に縦横の比率を掛けたもの） |
+| `d` | 線の SVG パスデータ（`<path d="…">` にそのまま使える） |
+| `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType }`。`\linestyle` があればそれ、無ければ既定値 |
+
+- `options` は `layoutTree` に渡したものと同じものを渡してください（`measureText` や `fontSize` で終点の位置が変わります）。`\linestyle` を使うときは、`parseDocument` の `lineStyles` と、枝の太さを `options.branchWidthPt` に渡します。
+- `scaleX` / `scaleY` は縦横の比率（`\treesize`）です。
+- 終点は移動した句の真ん中の下です。その線が語にかかるときは左の語と語のすきまに移ります。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
+- 矢印の先は SVG の `marker` で描きます。`headTo === 'arrow'` なら `marker-end`、`headFrom === 'arrow'` なら `marker-start` に付けます。Dendrograph 本体では次のものを使っています。
+
+```html
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5"
+        markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="black" />
+</marker>
+```
+
+```js
+const { tree, lineStyles, branchWidthPt = 1 } = parseDocument(source)
+const options = { measureText, branchWidthPt }
+const layout = layoutTree(tree, options)
+for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options, lineStyles)) {
+  // <path d={d} fill="none" stroke="black" stroke-width={style.widthPx} …>
+}
+```
+
+### `figureBounds(layout, connectors, options?, lineStyles?, scaleX?, scaleY?)`
+
+木と矢印の全体が収まる範囲 `{ minX, minY, maxX, maxY }`（px）を返します（v0.3.0 から）。矢印は木の外へ回り込むことがあり、`minX` や `minY` が負になることもあります。SVG の大きさは `layoutTree` の `width` / `height` ではなく、この範囲から決めてください（例: `viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}"`）。引数は `arrowDrawings` と同じです。
 
 ### 下付き・上付き文字を SVG で描くとき
 

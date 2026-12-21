@@ -221,6 +221,36 @@ function extractArrowTag(raw: string): { rest: string; arrowTag?: string } {
   return { rest: raw.replace(/\\~/g, '~') }
 }
 
+/** A triangle's yield with each word's outer "{...}" unwrapped, as for a phrase's
+ *  child words: `[NP△ {are little}]` reads "are little". Words are split at spaces
+ *  outside braces and outside "$...$"/"$$...$$" math. */
+function unwrapYieldWords(raw: string): string {
+  const words: string[] = []
+  let start = 0
+  let depth = 0
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '$') {
+      const delim = raw[i + 1] === '$' ? '$$' : '$'
+      const end = raw.indexOf(delim, i + delim.length)
+      if (end >= 0) i = end + delim.length - 1
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') depth--
+    else if (ch === ' ' && depth === 0) {
+      words.push(raw.slice(start, i))
+      start = i + 1
+    }
+  }
+  words.push(raw.slice(start))
+  return words.map(unwrapOuterBraces).join(' ')
+}
+
 const TRIANGLE_MARKERS = ['△', '▲']
 
 /** Strips an arrow tag (`~tag` / `~{tag with spaces}`), then -- only where triangle
@@ -241,7 +271,8 @@ function parseLabelToken(
         break
       }
     }
-    if (!isTriangle && rest.endsWith('!') && rest.length > 1) {
+    // A bare "!" (no label before it) marks an unlabeled triangle, just as a bare "△" does.
+    if (!isTriangle && rest.endsWith('!')) {
       isTriangle = true
       rest = rest.slice(0, -1)
     }
@@ -295,10 +326,12 @@ function parseNode(s: ParserState, path: string): TreeNode {
     if (s.input[s.pos] !== ']') {
       throw new ParseError('"]" が閉じられていません', 'A closing "]" is missing', s.pos)
     }
-    const yieldRaw = s.input
-      .slice(yieldStart, s.pos)
-      .trim()
-      .replace(/\s+/g, ' ')
+    const yieldRaw = unwrapYieldWords(
+      s.input
+        .slice(yieldStart, s.pos)
+        .trim()
+        .replace(/\s+/g, ' '),
+    )
     s.pos++ // consume ']'
     const branchTag = readBranchTag(s)
     return {
