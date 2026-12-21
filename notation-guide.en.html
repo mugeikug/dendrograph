@@ -445,7 +445,7 @@
 
     <section class="entry" id="linestyle">
       <h2>Arrow and connector styles (advanced)</h2>
-      <p class="desc">After the tree, write <code>\linestyle[...]{name}</code> to set the look of the arrow or connector for that name. With two names, <code>\linestyle[...]{name1}{name2}</code> draws a new line from name1 to name2 (leave out <code>[...]</code> if the default look will do). Inside <code>[ ]</code>, write only what you want to change, as <code>setting=value</code>, separated by commas. Anything not given keeps the default: a curve, an arrowhead at the to end, a solid black line as wide as the branches.</p>
+      <p class="desc">After the tree, write <code>\linestyle[...]{name}</code> to set the look of the arrow or connector for that name. With two names, <code>\linestyle[...]{to}{from}</code> draws a new line from the place named <em>from</em> to the one named <em>to</em>. The end comes first, as <code>to</code> (the end marker) comes before <code>from</code> (the start marker) inside <code>[ ]</code> (leave out <code>[...]</code> if the default look will do). Inside <code>[ ]</code>, write only what you want to change, as <code>setting=value</code>, separated by commas. Anything not given keeps the default: a curve, an arrowhead at the to end, a solid black line as wide as the branches.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
         <li><strong><code>shape=</code></strong>: <code>curve</code> (curved arrow) / <code>square</code> (right-angled, bracket-shaped connector, e.g. for Agree)</li>
         <li><strong><code>to=</code> / <code>from=</code></strong>: the marker at the end (to) and at the start (from) of the line: <code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>. For a movement arrow, the shallower node is the to end and the deeper one the from end</li>
@@ -464,7 +464,7 @@
       </div>
       <div class="example" style="margin-top:20px;">
         <div class="code">[TP [DP~g she] [T' T~p [VP runs]]]
-\linestyle[to=arrow, color=red, label=Agree, labelpos=below]{p}{g}</div>
+\linestyle[to=arrow, color=red, label=Agree, labelpos=below]{g}{p}</div>
         <div class="figure"><img src="guide-figures/linestyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>A red arrow goes from T to DP, with Agree written below it.</div>
       </div>
@@ -472,10 +472,10 @@
 
     <section class="entry" id="anchor">
       <h2>Pointing at part of a word (advanced)</h2>
-      <p class="desc">To start or end a line at part of a word or label, wrap that part in <code>_{...}</code>, <code>^{...}</code>, <code>\it{...}</code>, <code>{...}</code> or the like, and put <code>`name</code> right after the closing <code>}</code>, as in <code>which_{[q]}`q1</code>. It can also follow a <code>$...$</code>. Such a name works like <code>~name</code>: <code>\linestyle[...]{name1}{name2}</code> draws a line between two of them, and two places with the same name are joined automatically, as movement arrows are. If the word also has a <code>~name</code>, write that last: <code>which_{[q]}`q1~3</code>.</p>
+      <p class="desc">To start or end a line at part of a word or label, wrap that part in <code>_{...}</code>, <code>^{...}</code>, <code>\it{...}</code>, <code>{...}</code> or the like, and put <code>`name</code> right after the closing <code>}</code>, as in <code>which_{[q]}`q1</code>. It can also follow a <code>$...$</code>. Such a name works like <code>~name</code>: <code>\linestyle[...]{to}{from}</code> draws a line between two of them, and two places with the same name are joined automatically, as movement arrows are. If the word also has a <code>~name</code>, write that last: <code>which_{[q]}`q1~3</code>.</p>
       <div class="example">
         <div class="code">[CP [DP which_{[q]}`q1 book] [C' C_{[q]}`q2 [TP you [VP read t]]]]
-\linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q1}{q2}</div>
+\linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q2}{q1}</div>
         <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>A dotted, bracket-shaped line runs from under one [q] to under the other, with = in the middle.</div>
       </div>
@@ -483,21 +483,21 @@
 
     <section class="entry" id="path">
       <h2>Lines along the branches (advanced)</h2>
-      <p class="desc">After the tree, write <code>\path[...]{name1}{name2}</code> to draw a line parallel to the branches from the node name1 to the node name2, such as the route of a search. One of the two must be below the other, but the nodes in between need not be named. Like the branches, the line breaks off at a node with a label; at a node without one it turns a corner. A line ending at a node joins up with one starting there, so to change the line type part way, write each stretch on its own.</p>
+      <p class="desc">After the tree, write <code>\path[...]{to}{from}</code> to draw a line parallel to the branches from the node <em>from</em> to the node <em>to</em>, such as the route of a search. As with <code>\linestyle</code>, the end comes first. One of the two must be below the other, but the nodes in between need not be named. Like the branches, the line breaks off at a node with a label; at a node without one it turns a corner. A line ending at a node joins up with one starting there, so to change the line type part way, write each stretch on its own.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>to=</code> / <code>from=</code></strong>: the markers at the end and the start (<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>; none by default)</li>
+        <li><strong><code>to=</code> / <code>from=</code></strong>: the markers at the end and the start (<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>; as for <code>\linestyle</code>, an arrow at the end and none at the start by default)</li>
         <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: as for <code>\linestyle</code>. <code>type=</code> also takes <code>wavy</code></li>
         <li><strong><code>offset=</code></strong>: distance from the branches, <code>4pt</code> by default</li>
         <li><strong><code>side=</code></strong>: <code>above</code> the branches (the default) or <code>below</code> them. On an upright branch, above is left and below is right. <code>left</code> / <code>right</code> work too</li>
         <li><strong><code>label=</code>, <code>labelpos=</code></strong>: as for <code>\linestyle</code></li>
-        <li>As with <code>\linestyle</code>, the setting name can be left out where the value tells which it is. Values without names fill the settings in the order above, so <code>\path[arrow, 2pt]</code> puts an arrowhead at the end and makes the line 2pt wide (of two lengths in pt, the first is the width and the second the distance)</li>
+        <li>As with <code>\linestyle</code>, the setting name can be left out where the value tells which it is. Values without names fill the settings in the order above, so <code>\path[circle, 2pt]</code> puts a dot at the end and makes the line 2pt wide (of two lengths in pt, the first is the width and the second the distance)</li>
       </ul>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
-\path[width=2pt, color=gray]{1}{2}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{2}{3}
-\path[width=2pt, color=gray]{1}{4}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{4}{5}</div>
+\path[to=none, width=2pt, color=gray]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}</div>
         <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Gray lines run above the branches from the root to which and to C. From the node in between they turn dashed and end in an arrowhead.</div>
       </div>
@@ -505,9 +505,9 @@
 
     <section class="entry" id="domain">
       <h2>Boxes and shading (advanced)</h2>
-      <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading.</p>
+      <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading. Words and phrases beside the enclosed constituent are moved apart so that the shape does not cover them.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (following the outline of the constituent, widening from the node down to its words) or <code>ellipse</code></li>
+        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (a house shape: a pentagon with its peak at the node, enclosing everything down to its words) or <code>ellipse</code></li>
         <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: the outline’s width, line type and color. Giving any of them draws an outline, and then the shape is not filled</li>
         <li><strong><code>padding=</code></strong>: room left around the constituent, <code>3pt</code> by default</li>
         <li><strong><code>fill=</code></strong>: the fill, a color or <code>none</code>; give it also to fill a shape that has an outline</li>
@@ -523,11 +523,11 @@
       <p class="desc" style="margin-top:20px;">Together, these settings can draw a figure such as this:</p>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
-\path[width=2pt, color=gray, label=Search]{1}{2}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{2}{3}
-\path[width=2pt, color=gray]{1}{4}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{4}{5}
-\linestyle[width=2pt]{6}{2}
+\path[to=none, width=2pt, color=gray, label=Search]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}
+\linestyle[width=2pt]{2}{6}
 \domain[hull]{6}</div>
         <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>The movement of which book and the route of the search in one figure.</div>
