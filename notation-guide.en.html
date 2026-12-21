@@ -221,6 +221,20 @@
     white-space: pre;
   }
 
+  /* The tree as Dendrograph draws it (scripts/guide-figures.mjs). */
+  .example .figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 40px;
+    padding: 12px 18px 8px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .example .figure img { display: block; max-width: 100%; height: auto; }
+
   .example .result {
     padding: 12px 18px 16px;
     font-size: 13.5px;
@@ -353,6 +367,8 @@
       <p class="desc">Build a tree by nesting <code>[label child1 child2 ...]</code>. A child in square brackets branches further; a plain word becomes a leaf (a node with nothing below it). Words separated by spaces are treated as separate children.</p>
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>S dominates NP (the parent of “the” and “dog”) and VP (the parent of “runs”).</div>
       </div>
     </section>
@@ -362,6 +378,8 @@
       <p class="desc">If you put a space right after <code>[</code>, the node has no label and everything that follows is treated as its children.</p>
       <div class="example">
         <div class="code">[ a b]</div>
+        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>A node with no label, with a and b below it.</div>
       </div>
     </section>
@@ -371,6 +389,8 @@
       <p class="desc">To write something containing spaces as a single label or leaf, enclose it in <code>{ }</code>. Otherwise it is split into separate children at each space.</p>
       <div class="example">
         <div class="code">[NP {the very old man}]</div>
+        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>A single leaf, “the very old man”, below NP.</div>
       </div>
     </section>
@@ -380,6 +400,8 @@
       <p class="desc">Put <code>!</code> right after a label to draw a triangle in place of the internal structure. (<code>△</code> and <code>▲</code> work too.) The words that follow are used as they are for the text under the triangle.</p>
       <div class="example">
         <div class="code">[NP! the very old man]</div>
+        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>A triangle below NP, with “the very old man” under it.</div>
       </div>
     </section>
@@ -389,6 +411,8 @@
       <p class="desc">Write <code>_{...}</code> for a subscript and <code>^{...}</code> for a superscript. For a single character you can leave out the braces, as in <code>_1</code>.</p>
       <div class="example">
         <div class="code">[NP_{1} [D the] [N man]]      [what^*]</div>
+        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Displayed as NP<sub>1</sub> and what<sup>*</sup>.</div>
       </div>
     </section>
@@ -398,6 +422,8 @@
       <p class="desc">Write <code>\it{...}</code> for italic and <code>\bf{...}</code> for bold. No <code>$</code> is needed; just write them inside an ordinary label. (They cannot be combined with superscripts or subscripts.)</p>
       <div class="example">
         <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
+        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Displayed as <i>John</i> and <b>loves</b>.</div>
       </div>
     </section>
@@ -406,8 +432,12 @@
       <h2>Movement arrows</h2>
       <p class="desc">Add <code>~tag</code> to the end of a label. When exactly two nodes in the tree share a tag, a curved arrow is drawn between them, from the deeper node to the shallower one. To combine a tag with a triangle, write <code>label!~tag</code>, in that order. If the tag contains spaces, use braces: <code>~{...}</code>. When three or more nodes share a tag, the arrows are chained in order of depth, as in successive-cyclic movement.</p>
       <div class="example">
-        <div class="code">[CP What~1 [C' C [IP you did [VP see t~1]]]]</div>
-        <div class="result"><span class="k">Structure</span>An arrow is drawn from “t” to “What”. You can drag the arrow in the preview to change its curve.</div>
+        <div class="code">[CP [NP!~1 which girl] [C' does [IP John~2 [I' I [\it{v}P t~1 [\it{v}P t~2 [\it{v}' love [VP V t~1]]]]]]]]
+\linestyle[curve, arrow, none, 1pt, dashed]{2}
+\treesize[67%]</div>
+        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>“which girl” (tag 1) moves from the t in VP through the t in the specifier of <i>v</i>P, so two arrows are chained. John’s arrow (tag 2) is dashed by <code>\linestyle</code> (see <a href="#linestyle">Arrow and connector styles</a>). You can drag an arrow in the preview to change its curve.</div>
       </div>
     </section>
 
@@ -423,6 +453,8 @@
       <div class="example">
         <div class="code">[TP [T T~2] [vP [DP John~2] [v' v [VP loves Mary]]]]
 \linestyle[square, none, none, 1pt, solid]{2}</div>
+        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>A right-angled connector without arrowheads is drawn between T and DP. You can drag the connector to move its bend.</div>
       </div>
     </section>
@@ -433,6 +465,8 @@
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]
 \treesize[75%, 90%]</div>
+        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>The tree is drawn at 75% of its height and 90% of its width.</div>
       </div>
     </section>
@@ -451,6 +485,8 @@
       <div class="example">
         <div class="code">[CP [NP! which book] [VP buy t]]@1
 \branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Of the branches below CP, the left one is dashed and 2pt wide, and the right one dotted and 1.5pt wide.</div>
       </div>
       <p class="desc" style="margin-top:20px;">To make a branch one row longer, put a node without a label in between and hide its spare branch with <code>none</code>. If the two parts have the same width and line type, they are drawn as one straight line.</p>
@@ -458,6 +494,8 @@
         <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
 \branchstyle[none][dashed]{1}
 \branchstyle[][dashed]{2}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>A single dashed line runs from CP to VP on the row below.</div>
       </div>
     </section>
@@ -479,6 +517,11 @@
           <span class="who">If you don't</span>
           You can ignore this feature. Everything above is enough to make ordinary trees.
         </div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S [$\text{NP}\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$ she] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/math-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The NP label carries a feature matrix for case (CASE) and person (PERS).</div>
       </div>
     </section>
 
