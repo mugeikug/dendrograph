@@ -504,9 +504,9 @@
 
     <section class="entry" id="domain">
       <h2>囲み・影(上級者向け)</h2>
-      <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。</p>
+      <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。囲まれた構成素の隣の語や句は、図形に掛からないよう自動で離して配置します。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(節点から語へ広がる、構成素の輪郭に沿った形) / <code>ellipse</code>(楕円)</li>
+        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(家形。節点を頂点に、下の語までを囲む五角形) / <code>ellipse</code>(楕円)</li>
         <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付き、そのときは塗りません</li>
         <li><strong><code>padding=</code> 余白</strong>: 構成素との間。既定は <code>3pt</code></li>
         <li><strong><code>fill=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)。枠線と一緒に塗りたいときにも書きます</li>

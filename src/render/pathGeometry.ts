@@ -181,12 +181,19 @@ export function pathDrawings(
   return drawings
 }
 
+/** The length (and width) of an arrowhead on a line `widthPx` wide, in px. It grows
+ *  with the line, but more slowly: a thick line's arrowhead was far too big at a fixed
+ *  multiple of its width. */
+export function arrowheadSize(widthPx: number): number {
+  return 3 * widthPx + 4
+}
+
 /** How far past a line's end its marker reaches (see the markers in TreeCanvas: an
- *  arrowhead's tip is 1.4 line widths past the end, a circle or square is centered on
- *  it), plus 1px of air. */
+ *  arrowhead's tip is a fifth of its length past the end, a circle or square is
+ *  centered on it), plus 1px of air. */
 export function markerReach(kind: EndMarker, widthPx: number): number {
   if (kind === 'none') return 0
-  return (kind === 'arrow' ? 1.4 : 1.75) * widthPx + 1
+  return (kind === 'arrow' ? 0.2 * arrowheadSize(widthPx) : 1.75 * widthPx) + 1
 }
 
 /** Moves the end `run[i]` back along the line towards `run[i + step]` by `by`. */

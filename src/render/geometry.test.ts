@@ -3,6 +3,7 @@ import { defaultLayoutOptions, layoutTree, type LayoutNode } from '../core/layou
 import { detectConnectors } from '../core/movement'
 import { parseDocument, parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
+import { houseShape } from './domainGeometry'
 import {
   arrowAnchor,
   arrowEndKey,
@@ -171,14 +172,27 @@ describe('arrowAnchor', () => {
     expect(a.y).toBe(nodeGeometry(of.y, opts).labelY + 4 + opts.fontSize * 0.5)
   })
 
-  it('stays put, a whole line down, when no gap lies to the left', () => {
+  it('moves right when no gap lies to the left', () => {
     const l = layoutTree(parseTree('[XP wwwwwwwwwwwwwwwwwwwwwwwwwwww [YP a b]]'), opts)
     const xp = find(l, 'XP')
     const word = find(l, 'wwwwwwwwwwwwwwwwwwwwwwwwwwww')
     expect(textEdges(word).right).toBeGreaterThan(boxMiddle(xp))
     const a = arrowAnchor(xp.node.path, l, {}, opts)
-    expect(a.x).toBeCloseTo(boxMiddle(xp), 6)
-    expect(a.y).toBe(nodeGeometry(word.y, opts).labelY + 4 + opts.fontSize)
+    expect(a.x).toBeGreaterThan(textEdges(word).right)
+    expect(a.x).toBeLessThan(textEdges(find(l, 'a')).left)
+    expect(a.y).toBe(nodeGeometry(find(l, 'a').y, opts).labelY + 4 + opts.fontSize * 0.5)
+  })
+
+  it('moves into the nearer of the two gaps', () => {
+    const l = layoutTree(parseTree('[XP [Y a] [Z bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb] [W c]]'), opts)
+    const xp = find(l, 'XP')
+    const long = find(l, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
+    const mid = boxMiddle(xp)
+    expect(textEdges(long).left).toBeLessThan(mid)
+    const a = arrowAnchor(xp.node.path, l, {}, opts)
+    const nearerLeft = mid - textEdges(long).left <= textEdges(long).right - mid
+    if (nearerLeft) expect(a.x).toBeLessThan(textEdges(long).left)
+    else expect(a.x).toBeGreaterThan(textEdges(long).right)
   })
 
   it('ends right under the middle of a triangle', () => {
@@ -372,5 +386,14 @@ describe('arrowDrawings / figureBounds (dendrograph-core)', () => {
   it('gives the box of the tree and its arrows', () => {
     expect(figureBounds(layout, connectors, { measureText: approximateMeasureText })).toEqual(figureExtent(layout, connectors, opts, {}, new Map(), {}))
     expect(figureBounds(layout, [], opts)).toEqual({ minX: 0, minY: 0, maxX: layout.width, maxY: layout.height })
+  })
+})
+
+describe('houseShape', () => {
+  it('stands level over points the apex is off the middle of, passing over every one', () => {
+    const apex = { x: 10, y: 0 }
+    const pts = [{ x: 0, y: 10 }, { x: 40, y: 30 }, { x: 40, y: 50 }, { x: 0, y: 50 }]
+    const h = houseShape(apex, pts)
+    expect(h).toEqual([apex, { x: 40, y: 10 }, { x: 40, y: 50 }, { x: 0, y: 50 }, { x: 0, y: 10 }])
   })
 })

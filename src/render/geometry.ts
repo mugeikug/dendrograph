@@ -323,9 +323,10 @@ function searchCurveThrough(from: Point, to: Point, target: Point, hint: ArrowCu
  *  - A phrase (anything with children, or a triangle): on the line that splits the
  *    smallest box holding the whole subtree in half, 4px + half a line below the
  *    terminal nearest to that line. If the line runs through a terminal's text, the end
- *    moves left into the nearest gap between terminals instead, so it does not sit
- *    right under one word as if only that word had moved; with no gap to the left it
- *    stays put, a whole line below that word (user's choice, 2026-12-21). A phrase with
+ *    moves into the nearer of the gaps either side of it instead, so it does not sit
+ *    right under one word as if only that word had moved (user's choice, 2026-12-22;
+ *    it used to be always the gap to the left); with no gap on either side it stays
+ *    put, a whole line below that word. A phrase with
  *    a single terminal (a triangle, say) keeps the end right under it: that word is the
  *    whole phrase.
  *  A terminal is a childless node; a triangle's extent includes its body and yield. */
@@ -377,10 +378,14 @@ export function arrowAnchor(
     }
     const i = spans.findIndex(([l, r]) => l <= x && x <= r)
     const textDistance = (t: { textLeft: number; textRight: number }) => (x < t.textLeft ? t.textLeft - x : x > t.textRight ? x - t.textRight : 0)
-    if (i > 0) x = (spans[i - 1][1] + spans[i][0]) / 2
+    // Into the nearer of the gaps on either side of the word it would cross.
+    const leftGap = i > 0 ? (spans[i - 1][1] + spans[i][0]) / 2 : undefined
+    const rightGap = i >= 0 && i < spans.length - 1 ? (spans[i][1] + spans[i + 1][0]) / 2 : undefined
+    const moved = leftGap === undefined ? rightGap : rightGap === undefined ? leftGap : x - spans[i][0] <= spans[i][1] - x ? leftGap : rightGap
+    if (moved !== undefined) x = moved
     const nearest = Math.min(...terminals.map(textDistance))
     const bottom = Math.max(...terminals.filter((t) => textDistance(t) - nearest < 1).map((t) => t.bottom))
-    return gap(i > 0 ? PHRASE_ANCHOR_LINES : 1, bottom)
+    return gap(moved !== undefined ? PHRASE_ANCHOR_LINES : 1, bottom)
   }
   const distance = (t: { left: number; right: number }) => (x < t.left ? t.left - x : x > t.right ? x - t.right : 0)
   const nearest = Math.min(...terminals.map(distance))

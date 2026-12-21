@@ -1,4 +1,5 @@
 import { passThroughIndex } from './branchStyle'
+import { ptToPx } from './lineStyle'
 import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
 
@@ -167,7 +168,34 @@ interface LocalNode {
   children: LocalNode[]
 }
 
-function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
+/** How much room each `\domain`'s constituent takes beyond its own outline, by path. */
+type DomainRoom = Map<string, { pad: number; oval: boolean }>
+
+function domainRoom(tree: TreeNode): DomainRoom {
+  const room: DomainRoom = new Map()
+  for (const d of tree.domains ?? []) {
+    const r = { pad: ptToPx(d.paddingPt), oval: d.shape === 'ellipse' }
+    const had = room.get(d.path)
+    room.set(d.path, had ? { pad: Math.max(had.pad, r.pad), oval: had.oval || r.oval } : r)
+  }
+  return room
+}
+
+/** Lays out a subtree. A constituent a `\domain` encloses claims the domain's whole width
+ *  on every row it spans, so that sisters and cousins on those rows stay outside it. */
+function buildSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom): SubtreeResult {
+  const result = buildBareSubtree(node, opts, domains)
+  const room = domains.get(node.path)
+  if (!room) return result
+  const { left, right } = result.contours
+  const l = Math.min(...left)
+  const r = Math.max(...right)
+  // An oval runs through the corners of the box: √2 times as wide.
+  const extra = room.pad + (room.oval ? ((r - l + 2 * room.pad) * (Math.SQRT2 - 1)) / 2 : 0)
+  return { root: result.root, contours: { left: left.map(() => l - extra), right: right.map(() => r + extra) } }
+}
+
+function buildBareSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom): SubtreeResult {
   const labelWidth = measureLabelWidth(node, opts)
 
   if (node.isTriangle) {
@@ -192,7 +220,7 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
   }
 
   const width = labelWidth
-  const childResults = node.children.map((c) => buildSubtree(c, opts))
+  const childResults = node.children.map((c) => buildSubtree(c, opts, domains))
   const combined: Contours = { left: [], right: [] }
   const offsets: number[] = []
   for (const cr of childResults) {
@@ -221,6 +249,15 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
   for (let d = 0; d < combined.left.length; d++) {
     ownContours.left[d + 1] = combined.left[d] - centerX
     ownContours.right[d + 1] = combined.right[d] - centerX
+  }
+  // A roof's base runs at about the height of its own label row, so sisters on that row
+  // (say a C to its left) must keep clear of the whole base, not just of the label.
+  if (node.roof) {
+    for (const c of local.children) {
+      const half = Math.max(c.width, opts.minNodeWidth) / 2
+      ownContours.left[0] = Math.min(ownContours.left[0], c.localX - half)
+      ownContours.right[0] = Math.max(ownContours.right[0], c.localX + half)
+    }
   }
 
   return { root: local, contours: ownContours }
@@ -342,7 +379,7 @@ function computeRowY(tree: TreeNode, opts: LayoutOptions): number[] {
 
 export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {}): LayoutResult {
   const opts: LayoutOptions = { ...defaultLayoutOptions, ...options }
-  const { root: localRoot, contours } = buildSubtree(tree, opts)
+  const { root: localRoot, contours } = buildSubtree(tree, opts, domainRoom(tree))
 
   const minLeft = Math.min(...contours.left)
   const offsetX = -minLeft

@@ -34,22 +34,32 @@ function constituentPoints(top: LayoutNode, opts: LayoutOptions, adjustments: Ad
   return points
 }
 
-/** The convex hull of `points`, clockwise on screen (Andrew's monotone chain). */
-export function convexHull(points: Point[]): Point[] {
-  const p = [...points].sort((a, b) => a.x - b.x || a.y - b.y)
-  if (p.length < 3) return p
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
-  const lower: Point[] = []
-  for (const q of p) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop()
-    lower.push(q)
+/** A house around `points`: a roof from `apex` down to the walls of the box the points
+ *  fill, each slope as high as it can go and still pass over every point on its side.
+ *  Clockwise on screen, from the apex. */
+export function houseShape(apex: Point, points: Point[]): Point[] {
+  const minX = Math.min(apex.x, ...points.map((q) => q.x))
+  const maxX = Math.max(apex.x, ...points.map((q) => q.x))
+  const maxY = Math.max(apex.y, ...points.map((q) => q.y))
+  // How far down a wall the slope on that side meets it: the slope from the apex to
+  // (wallX, y) passes over a point between them when y is no lower than this.
+  const eave = (wallX: number): number => {
+    let y = maxY
+    for (const q of points) {
+      const t = (q.x - apex.x) / (wallX - apex.x) // 0 under the apex, 1 at the wall
+      if (!(t > 0)) continue
+      y = Math.min(y, apex.y + (q.y - apex.y) / t)
+    }
+    return Math.max(apex.y, y)
   }
-  const upper: Point[] = []
-  for (const q of [...p].reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop()
-    upper.push(q)
-  }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)]
+  // Both eaves at one height, the higher of the two (a higher eave still passes over
+  // everything), so the house stands level even when the node is off its middle.
+  const y = Math.min(maxX > apex.x ? eave(maxX) : maxY, minX < apex.x ? eave(minX) : maxY)
+  const corners: Point[] = [apex]
+  if (maxX > apex.x) corners.push({ x: maxX, y })
+  corners.push({ x: maxX, y: maxY }, { x: minX, y: maxY })
+  if (minX < apex.x) corners.push({ x: minX, y })
+  return corners
 }
 
 /** Every `\domain` of the tree (see `TreeNode.domains`), in the order written: later
@@ -66,7 +76,13 @@ export function domainDrawings(
     const top = layout.nodesByPath.get(spec.path)
     if (!top) return []
     const points = constituentPoints(top, opts, adjustments, scaleX, scaleY, ptToPx(spec.paddingPt))
-    if (spec.shape === 'hull') return [{ spec, kind: 'polygon', points: convexHull(points) }]
+    if (spec.shape === 'hull') {
+      // The apex: where the node's branches meet, or a little above its label.
+      const pos = resolvePos(top, adjustments, scaleX, scaleY)
+      const pad = ptToPx(spec.paddingPt)
+      const apexY = top.node.label.length > 0 ? pos.y + opts.fontSize * 0.1 - pad - opts.fontSize * 0.6 : pos.y - pad
+      return [{ spec, kind: 'polygon', points: houseShape({ x: pos.x, y: apexY }, points) }]
+    }
     const minX = Math.min(...points.map((q) => q.x))
     const minY = Math.min(...points.map((q) => q.y))
     const maxX = Math.max(...points.map((q) => q.x))

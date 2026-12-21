@@ -111,3 +111,30 @@ describe('italic and bold inside a sub/superscript', () => {
     expect(out).toContain('which$_{\\text{{[}\\textit{q}{]}}}$')
   })
 })
+
+describe('room for roofs and domains', () => {
+  const nodes = (l: ReturnType<typeof layoutTree>) => [...l.nodesByPath.values()]
+  const byText = (l: ReturnType<typeof layoutTree>, t: string) => nodes(l).find((n) => texts(n.node) === t)!
+
+  it('keeps a sister clear of the base of a roof beside it', () => {
+    const l = layoutTree(parseDocument('[CP C [! aaaaaaaa [XP bbbbbbbb] cccccccc]]').tree)
+    const c = byText(l, 'C')
+    const roof = l.nodesByPath.get(c.node.path.replace(/0$/, '1'))!
+    const baseLeft = Math.min(...roof.children.map((k) => k.x - k.width / 2))
+    expect(c.x + c.width / 2).toBeLessThanOrEqual(baseLeft)
+  })
+
+  it('keeps sisters outside a domain, padding included', () => {
+    const code = '[VP read [NP~d which [N book]]]'
+    const plain = layoutTree(parseDocument(code).tree)
+    const doc = parseDocument(code + '\n\\domain[square, padding=6pt]{d}')
+    const l = layoutTree(doc.tree)
+    const gap = (x: ReturnType<typeof layoutTree>) => byText(x, 'which').x - byText(x, 'read').x
+    expect(gap(l)).toBeGreaterThan(gap(plain))
+    const read = byText(l, 'read')
+    const np = byText(l, 'NP')
+    const inside = [np, ...np.children, ...np.children.flatMap((k) => k.children)]
+    const left = Math.min(...inside.map((k) => k.x - k.width / 2))
+    expect(read.x + read.width / 2).toBeLessThanOrEqual(left - 8) // 6pt = 8px
+  })
+})

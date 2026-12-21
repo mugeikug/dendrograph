@@ -505,9 +505,9 @@
 
     <section class="entry" id="domain">
       <h2>Boxes and shading (advanced)</h2>
-      <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading.</p>
+      <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading. Words and phrases beside the enclosed constituent are moved apart so that the shape does not cover them.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (following the outline of the constituent, widening from the node down to its words) or <code>ellipse</code></li>
+        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (a house shape: a pentagon with its peak at the node, enclosing everything down to its words) or <code>ellipse</code></li>
         <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: the outline’s width, line type and color. Giving any of them draws an outline, and then the shape is not filled</li>
         <li><strong><code>padding=</code></strong>: room left around the constituent, <code>3pt</code> by default</li>
         <li><strong><code>fill=</code></strong>: the fill, a color or <code>none</code>; give it also to fill a shape that has an outline</li>
