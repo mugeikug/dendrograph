@@ -8,18 +8,19 @@ import {
   nodeGeometry,
   triangleGeometry,
   treeBranches,
-  resolveConnectorBendPoint,
+  resolveConnectorRoute,
   connectorObstacles,
   connectorEnds,
   resolvePos,
   figureExtent,
   curveSegments,
   type Adjustments,
+  type CurveSegment,
   type ArrowAdjustments,
   type Point,
 } from '../render/geometry'
 
-const EMU_PER_PX = 9525 // 914400 EMU/inch ﾃｷ 96 px/inch (CSS px)
+const EMU_PER_PX = 9525 // 914400 EMU/inch ÷ 96 px/inch (CSS px)
 
 export interface OoxmlExportOptions {
   padding?: number
@@ -79,7 +80,10 @@ export type ShapeSpec =
       id: number
       name: string
       from: Point
+      /** A square connector's bus point (only its y is used). */
       bend: Point
+      /** A curve's cubic pieces (empty for a square connector). */
+      segments: CurveSegment[]
       to: Point
       shape: ConnectorShape
       headFrom: EndMarker
@@ -131,7 +135,7 @@ export function spPrBody(s: ShapeSpec): string {
     <a:ln><a:noFill/></a:ln>
   `
     case 'connector':
-      return connectorSpPrBody(s.from, s.bend, s.to, s.shape, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType)
+      return connectorSpPrBody(s.from, s.bend, s.segments, s.to, s.shape, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType)
   }
 }
 
@@ -179,11 +183,11 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
 }
 
 /** A connector between two nodes: `curve` is a `custGeom` path of `a:cubicBezTo`
- *  pieces (see `curveSegments`, which `bend` shapes); `square` is a 3-segment
- *  繧ｳ-shaped staple (`a:lnTo` x3) -- down from `from` to `bend`'s y (the shared "bus"
+ *  pieces (`segments`, see `curveSegments`); `square` is a 3-segment
+ *  コ-shaped staple (`a:lnTo` x3) -- down from `from` to `bend`'s y (the shared "bus"
  *  row), across, then up/down to `to` (only `bend.y` is used; the two actual corners
  *  sit at `from.x`/`to.x`, not at `bend.x` -- see `defaultElbowBusPoint`).
- *  `from`/`bend`/`to` are all in EMU, already in the group's shared coordinate space
+ *  `from`/`bend`/`segments`/`to` are all in EMU, already in the group's shared coordinate space
  *  (see `emuX()`/`emuY()` in `buildTreeShapes`). The path's local `w`/`h` are set equal to the
  *  shape's own EMU extent, so path coordinates can be used as EMU directly (verified
  *  against the ECMA-376 Part 3 Primer: this makes the path's local coordinate system
@@ -194,6 +198,7 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
 function connectorSpPrBody(
   from: Point,
   bend: Point,
+  curve: CurveSegment[],
   to: Point,
   shape: ConnectorShape,
   headFrom: EndMarker,
@@ -203,7 +208,7 @@ function connectorSpPrBody(
 ): string {
   const corner1: Point = { x: from.x, y: bend.y }
   const corner2: Point = { x: to.x, y: bend.y }
-  const segments = shape === 'square' ? [] : curveSegments(from, to, bend)
+  const segments = shape === 'square' ? [] : curve
   const allPoints = shape === 'square' ? [from, corner1, corner2, to] : [from, ...segments.flatMap((s) => [s.c1, s.c2, s.to])]
   const minX = Math.min(...allPoints.map((p) => p.x))
   const minY = Math.min(...allPoints.map((p) => p.y))
@@ -429,14 +434,16 @@ export function buildTreeShapes(
   for (const connector of connectors) {
     const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
     const resolved = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt)
-    const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles)
+    const route = resolveConnectorRoute(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+    const segments = route.shape === 'curve' ? curveSegments(from, to, route.curve) : []
     const strokeWidthEmu = Math.round(resolved.widthPx * EMU_PER_PX)
     shapes.push({
       kind: 'connector',
       id: nextId++,
       name: 'Connector',
       from: emuPoint(from),
-      bend: emuPoint(bend),
+      bend: emuPoint(route.handle),
+      segments: segments.map((g) => ({ c1: emuPoint(g.c1), c2: emuPoint(g.c2), to: emuPoint(g.to) })),
       to: emuPoint(to),
       shape: resolved.shape,
       headFrom: resolved.headFrom,

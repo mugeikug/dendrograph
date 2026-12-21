@@ -11,7 +11,8 @@ import {
   triangleGeometry,
   branchStartY,
   treeBranches,
-  resolveConnectorBendPoint,
+  resolveConnectorRoute,
+  curveHandleOffset,
   connectorObstacles,
   connectorEnds,
   arrowEndKey,
@@ -345,10 +346,10 @@ function ConnectorPath({
     () => connectorObstacles(layout, adjustments, options, scaleX, scaleY),
     [layout, adjustments, options, scaleX, scaleY],
   )
-  const bend = resolveConnectorBendPoint(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles)
-  // One drag mechanism for all three handles: the bend point (keyed by the connector
-  // id) and the two ends (keyed by `arrowEndKey`). Each stores an offset from its
-  // automatic position; double-clicking a handle drops that offset again.
+  const route = resolveConnectorRoute(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+  // One drag mechanism for all three handles: the curve's handle (or a square
+  // connector's bus point) and the two ends (keyed by `arrowEndKey`). Each stores an
+  // offset from its automatic position; double-clicking a handle drops that offset again.
   const dragState = useRef<{ key: string; pointerId: number; startClientX: number; startClientY: number; startAdj: NodeAdjustment } | null>(null)
 
   const handleProps = (key: string) => ({
@@ -356,7 +357,7 @@ function ConnectorPath({
     style: { cursor: 'grab' },
     onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
       e.stopPropagation()
-      const current = arrowAdjustments[key] ?? { dx: 0, dy: 0 }
+      const current = (key === route.handleKey && route.shape === 'curve' ? curveHandleOffset(connector.id, arrowAdjustments, scaleX, scaleY) : arrowAdjustments[key]) ?? { dx: 0, dy: 0 }
       dragState.current = { key, pointerId: e.pointerId, startClientX: e.clientX, startClientY: e.clientY, startAdj: current }
       e.currentTarget.setPointerCapture(e.pointerId)
     },
@@ -379,9 +380,9 @@ function ConnectorPath({
   // row (`bend.y`), across to `to`'s x, then up/down to `to` -- only `bend.y` (not
   // bend.x) is used, since the two corners sit at from.x/to.x, not at the handle.
   const d =
-    resolved.shape === 'square'
-      ? `M ${from.x},${from.y} L ${from.x},${bend.y} L ${to.x},${bend.y} L ${to.x},${to.y}`
-      : curvePathData(from, to, bend)
+    route.shape === 'square'
+      ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`
+      : curvePathData(from, to, route.curve)
 
   return (
     <g>
@@ -395,7 +396,7 @@ function ConnectorPath({
         markerStart={resolved.headFrom === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
         markerEnd={resolved.headTo === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
       />
-      <circle cx={bend.x} cy={bend.y} r={5} fill="white" stroke="#888" strokeWidth={1} {...handleProps(connector.id)} />
+      <circle cx={route.handle.x} cy={route.handle.y} r={5} fill="white" stroke="#888" strokeWidth={1} {...handleProps(route.handleKey)} />
       {(['from', 'to'] as const).map((which) => {
         const p = which === 'from' ? from : to
         return (

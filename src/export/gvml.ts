@@ -3,7 +3,6 @@ import type { LabelSegment } from '../core/treeModel'
 import type { LayoutOptions } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
 import { spPrBody, type ShapeSpec, type TreeShapes } from './ooxml'
-import { curveSegments } from '../render/geometry'
 
 /** Builds the "Art::GVML ClipFormat" clipboard payload: the zip package Office itself
  *  puts on the clipboard when shapes are copied, and the format Word turns back into
@@ -85,7 +84,7 @@ export function shapesBounds(shapes: ShapeSpec[]): { x: number; y: number; w: nu
         break
       case 'connector':
         // The same points that set the connector's own box (see `connectorSpPrBody`).
-        for (const p of s.shape === 'square' ? [s.from, { x: s.from.x, y: s.bend.y }, { x: s.to.x, y: s.bend.y }, s.to] : [s.from, ...curveSegments(s.from, s.to, s.bend).flatMap((c) => [c.c1, c.c2, c.to])]) {
+        for (const p of s.shape === 'square' ? [s.from, { x: s.from.x, y: s.bend.y }, { x: s.to.x, y: s.bend.y }, s.to] : [s.from, ...s.segments.flatMap((c) => [c.c1, c.c2, c.to])]) {
           xs.push(p.x)
           ys.push(p.y)
         }

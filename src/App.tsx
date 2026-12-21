@@ -7,6 +7,7 @@ import { createEntry, LibraryParseError, type TreeLibrary } from './core/library
 import { detectConnectors } from './core/movement'
 import type { LineStyleSpec } from './core/lineStyle'
 import { TreeCanvas, canvasSize, type Adjustments, type ArrowAdjustments, type AspectScale, type NodeAdjustment } from './render/TreeCanvas'
+import { supersededArrowKey } from './render/geometry'
 import { ZoomPanViewport } from './render/ZoomPanViewport'
 import { copyPngToClipboard, downloadPng, downloadSvg, serialize, svgToPngBlob } from './export/imageExport'
 import { buildTreeShapes, layoutToOoxml } from './export/ooxml'
@@ -196,13 +197,19 @@ function App() {
   const handleResetAll = () => updateActiveEntry({ adjustments: {}, arrowAdjustments: {} })
 
   const handleAdjustArrow = (id: string, adjustment: NodeAdjustment) => {
-    updateActiveEntry({ arrowAdjustments: { ...activeEntry.arrowAdjustments, [id]: adjustment } })
+    const next = { ...activeEntry.arrowAdjustments, [id]: adjustment }
+    // A curve's handle takes over from an old file's bend-point nudge.
+    const superseded = supersededArrowKey(id)
+    if (superseded) delete next[superseded]
+    updateActiveEntry({ arrowAdjustments: next })
   }
 
   const handleResetArrow = (id: string) => {
-    if (!(id in activeEntry.arrowAdjustments)) return
+    const superseded = supersededArrowKey(id)
+    if (!(id in activeEntry.arrowAdjustments) && !(superseded && superseded in activeEntry.arrowAdjustments)) return
     const next = { ...activeEntry.arrowAdjustments }
     delete next[id]
+    if (superseded) delete next[superseded]
     updateActiveEntry({ arrowAdjustments: next })
   }
 

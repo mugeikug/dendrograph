@@ -3,7 +3,29 @@ import { defaultLayoutOptions, layoutTree, type LayoutNode } from '../core/layou
 import { detectConnectors } from '../core/movement'
 import { parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
-import { arrowAnchor, arrowEndKey, clearBendPoint, connectorEnds, connectorObstacles, connectorSamples, curveSegments, figureExtent, defaultArrowControlPoint, defaultElbowBusPoint, nodeGeometry, triangleGeometry, resolveArrowControlPoint, resolveConnectorBendPoint } from './geometry'
+import {
+  arrowAnchor,
+  arrowEndKey,
+  arrowMidKey,
+  autoLambda,
+  clearCurve,
+  connectorEnds,
+  connectorObstacles,
+  curveMidpoint,
+  curvePoints,
+  curveSegments,
+  defaultArrowControlPoint,
+  defaultArrowCurve,
+  defaultElbowBusPoint,
+  figureExtent,
+  fitCurveThrough,
+  nodeGeometry,
+  resolveConnectorRoute,
+  routeSamples,
+  supersededArrowKey,
+  triangleGeometry,
+  type Point,
+} from './geometry'
 
 describe('nodeGeometry', () => {
   it('places the label a fontSize below topY and the child-edge start below that, by default', () => {
@@ -50,24 +72,6 @@ describe('defaultArrowControlPoint', () => {
   })
 })
 
-describe('resolveArrowControlPoint', () => {
-  it('returns the default control point when no adjustment exists', () => {
-    const from = { x: 0, y: 0 }
-    const to = { x: 100, y: 0 }
-    const def = defaultArrowControlPoint(from, to)
-    const resolved = resolveArrowControlPoint('a->b', from, to, {})
-    expect(resolved).toEqual(def)
-  })
-
-  it('applies a stored {dx,dy} adjustment as an offset from the default', () => {
-    const from = { x: 0, y: 0 }
-    const to = { x: 100, y: 0 }
-    const def = defaultArrowControlPoint(from, to)
-    const resolved = resolveArrowControlPoint('a->b', from, to, { 'a->b': { dx: 10, dy: -20 } })
-    expect(resolved).toEqual({ x: def.x + 10, y: def.y - 20 })
-  })
-})
-
 describe('defaultElbowBusPoint', () => {
   it('sits below the deeper (larger-y) of the two anchors, so the staple reads unambiguously コ-shaped', () => {
     const from = { x: 20, y: 200 } // deeper
@@ -89,65 +93,109 @@ describe('defaultElbowBusPoint', () => {
   })
 })
 
-describe('resolveConnectorBendPoint', () => {
+describe('resolveConnectorRoute', () => {
   const from = { x: 0, y: 200 }
   const to = { x: 100, y: 50 }
+  const H = 300
 
-  it('dispatches to the curve control point for shape "curve"', () => {
-    expect(resolveConnectorBendPoint('a->b', 'curve', from, to, {})).toEqual(defaultArrowControlPoint(from, to))
+  it('draws the default curve with its handle halfway along it', () => {
+    const route = resolveConnectorRoute('a->b', 'curve', from, to, {}, undefined, H)
+    expect(route.shape).toBe('curve')
+    if (route.shape !== 'curve') return
+    expect(route.curve).toEqual(defaultArrowCurve(from, to, H))
+    expect(route.handle).toEqual(curveMidpoint(from, to, route.curve))
+    expect(route.handleKey).toBe(arrowMidKey('a->b'))
   })
 
-  it('dispatches to the elbow bus point for shape "square"', () => {
-    expect(resolveConnectorBendPoint('a->b', 'square', from, to, {})).toEqual(defaultElbowBusPoint(from, to))
+  it('passes a dragged curve through its handle (scaled like node positions)', () => {
+    const def = curveMidpoint(from, to, defaultArrowCurve(from, to, H))
+    const route = resolveConnectorRoute('a->b', 'curve', from, to, { [arrowMidKey('a->b')]: { dx: 15, dy: 20 } }, undefined, H, 2, 1)
+    expect(route.handle).toEqual({ x: def.x + 30, y: def.y + 20 })
+    if (route.shape !== 'curve') return
+    const mid = curveMidpoint(from, to, route.curve)
+    expect(Math.hypot(mid.x - route.handle.x, mid.y - route.handle.y)).toBeLessThan(0.5)
   })
 
-  it('applies a stored adjustment on top of the square shape\'s default bus point', () => {
+  it('reads an old file\'s bend-point nudge as half as far for the handle', () => {
+    const def = curveMidpoint(from, to, defaultArrowCurve(from, to, H))
+    const route = resolveConnectorRoute('a->b', 'curve', from, to, { 'a->b': { dx: 20, dy: 40 } }, undefined, H)
+    expect(route.handle.x).toBeCloseTo(def.x + 10, 6)
+    expect(route.handle.y).toBeCloseTo(def.y + 20, 6)
+  })
+
+  it('keeps the bare id for a square connector\'s bus point', () => {
     const def = defaultElbowBusPoint(from, to)
-    const resolved = resolveConnectorBendPoint('a->b', 'square', from, to, { 'a->b': { dx: 5, dy: 9 } })
-    expect(resolved).toEqual({ x: def.x + 5, y: def.y + 9 })
+    const route = resolveConnectorRoute('a->b', 'square', from, to, { 'a->b': { dx: 5, dy: 9 } }, undefined, H)
+    expect(route).toEqual({ shape: 'square', bend: { x: def.x + 5, y: def.y + 9 }, handle: { x: def.x + 5, y: def.y + 9 }, handleKey: 'a->b' })
+  })
+
+  it('names the old key a curve handle supersedes', () => {
+    expect(supersededArrowKey(arrowMidKey('a->b'))).toBe('a->b')
+    expect(supersededArrowKey(arrowEndKey('a->b', 'to'))).toBeUndefined()
   })
 })
 
 describe('arrowAnchor', () => {
   const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
-  const layout = layoutTree(
-    parseTree(`[TP [DP~1 their [D' D [NP destruction [PP! of the city]]]] [vP v [VP seemed [TP to [vP t~1 [v' v [VP surprise John]]]]]]]`),
-    opts,
-  )
-  const find = (label: string) => [...layout.nodesByPath.values()].find((n) => n.node.label[0]?.text === label)!
+  const find = (l: ReturnType<typeof layoutTree>, label: string) => [...l.nodesByPath.values()].find((n) => n.node.label[0]?.text === label)!
   const subtree = (n: LayoutNode): LayoutNode[] => [n, ...n.children.flatMap(subtree)]
+  const boxMiddle = (n: LayoutNode) => {
+    const nodes = subtree(n)
+    return (Math.min(...nodes.map((d) => d.x - d.width / 2)) + Math.max(...nodes.map((d) => d.x + d.width / 2))) / 2
+  }
+  const textEdges = (n: LayoutNode) => {
+    const w = opts.measureText(n.node.label[0].text, opts.fontSize)
+    return { left: n.x - w / 2, right: n.x + w / 2 }
+  }
 
-  it('anchors a phrase 2:3 across its box, 4px + half a line under the lowest terminal on that line', () => {
-    const dp = find('DP')
-    const a = arrowAnchor(dp.node.path, layout, {}, opts)
-    const nodes = subtree(dp)
-    const left = Math.min(...nodes.map((n) => n.x - n.width / 2))
-    const right = Math.max(...nodes.map((n) => n.x + n.width / 2))
-    expect(a.x).toBeCloseTo(left + (right - left) * 0.4, 5)
-    // The DP's 2:3 line falls on "destruction" (not on "of the city" further right),
-    // so the arrow ends under "destruction" and reaches up into the DP's box.
-    const destruction = find('destruction')
-    expect(destruction.x - destruction.width / 2).toBeLessThanOrEqual(a.x)
-    expect(destruction.x + destruction.width / 2).toBeGreaterThanOrEqual(a.x)
-    expect(a.y).toBe(nodeGeometry(destruction.y, opts).labelY + 4 + opts.fontSize * 0.5)
-  })
-
-  it('falls back to the nearest terminal when the middle runs through a gap', () => {
+  it('ends under the middle of a phrase whose middle falls between two words', () => {
     const l = layoutTree(parseTree('[XP [Y aaaaaaaa] [Z bbbbbbbb]]'), opts)
-    const xp = [...l.nodesByPath.values()].find((n) => n.node.label[0]?.text === 'XP')!
-    const a = arrowAnchor(xp.node.path, l, {}, opts)
-    const y = [...l.nodesByPath.values()].find((n) => n.node.label[0]?.text === 'aaaaaaaa')!
-    expect(a.y).toBe(nodeGeometry(y.y, opts).labelY + 4 + opts.fontSize * 0.5)
+    const a = arrowAnchor(find(l, 'XP').node.path, l, {}, opts)
+    expect(a.x).toBeCloseTo(boxMiddle(find(l, 'XP')), 6)
+    expect(a.y).toBe(nodeGeometry(find(l, 'aaaaaaaa').y, opts).labelY + 4 + opts.fontSize * 0.5)
   })
+
+  it('moves left into the nearest gap when the middle runs through a word', () => {
+    const l = layoutTree(parseTree(`[TP [DP~1 her [D' D [NP picture [PP of [DP the boys]]]]] [TP you [VP like t~1]]]`), opts)
+    const dp = l.nodesByPath.get('0-0')!
+    const of = find(l, 'of')
+    // The DP's middle runs through "of", so the end sits between "picture" and "of".
+    expect(textEdges(of).left).toBeLessThan(boxMiddle(dp))
+    expect(textEdges(of).right).toBeGreaterThan(boxMiddle(dp))
+    const a = arrowAnchor('0-0', l, {}, opts)
+    expect(a.x).toBeGreaterThan(textEdges(find(l, 'picture')).right)
+    expect(a.x).toBeLessThan(textEdges(of).left)
+    expect(a.y).toBe(nodeGeometry(of.y, opts).labelY + 4 + opts.fontSize * 0.5)
+  })
+
+  it('stays put, a whole line down, when no gap lies to the left', () => {
+    const l = layoutTree(parseTree('[XP wwwwwwwwwwwwwwwwwwwwwwwwwwww [YP a b]]'), opts)
+    const xp = find(l, 'XP')
+    const word = find(l, 'wwwwwwwwwwwwwwwwwwwwwwwwwwww')
+    expect(textEdges(word).right).toBeGreaterThan(boxMiddle(xp))
+    const a = arrowAnchor(xp.node.path, l, {}, opts)
+    expect(a.x).toBeCloseTo(boxMiddle(xp), 6)
+    expect(a.y).toBe(nodeGeometry(word.y, opts).labelY + 4 + opts.fontSize)
+  })
+
+  it('ends right under the middle of a triangle', () => {
+    const l = layoutTree(parseTree("[TP [DP! her picture of the boys] [T' T VP]]"), opts)
+    const dp = find(l, 'DP')
+    const a = arrowAnchor(dp.node.path, l, {}, opts)
+    expect(a.x).toBeCloseTo(dp.x, 6)
+    expect(a.y).toBe(triangleGeometry(dp, dp.y, opts).yieldTextY + 4 + opts.fontSize * 0.5)
+  })
+
   it('anchors a plain leaf 7px under its own label', () => {
-    const t = find('t')
-    const a = arrowAnchor(t.node.path, layout, {}, opts)
+    const l = layoutTree(parseTree("[CP [DP~1 what] [C' did [VP see t~1]]]"), opts)
+    const t = find(l, 't')
+    const a = arrowAnchor(t.node.path, l, {}, opts)
     expect(a.x).toBeCloseTo(t.x, 5)
     expect(a.y).toBe(nodeGeometry(t.y, opts).labelY + 7)
   })
 })
 
-describe('clearBendPoint', () => {
+describe('clearCurve', () => {
   const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
   const layout = layoutTree(
     parseTree(String.raw`[TP [DP~1 their [D' D [NP destruction [PP! of the city]]]] [vP v [VP seemed [TP to [vP t~1 [v' v [VP surprise John]]]]]]]`),
@@ -158,18 +206,16 @@ describe('clearBendPoint', () => {
   const from = arrowAnchor(find('t').node.path, layout, {}, opts)
   const to = arrowAnchor(find('DP').node.path, layout, {}, opts)
 
-  it('finds a curve for the movement arrow that crosses no label or branch', () => {
-    const bend = clearBendPoint('curve', from, to, obstacles)
-    for (const p of connectorSamples('curve', from, to, bend)) {
+  it('finds a curve for the movement arrow that crosses no label', () => {
+    const curve = clearCurve(from, to, obstacles, layout.height)
+    for (const p of curvePoints(from, to, curve)) {
       if (Math.hypot(p.x - from.x, p.y - from.y) < 8 || Math.hypot(p.x - to.x, p.y - to.y) < 8) continue
       for (const b of obstacles.boxes) expect(p.x > b.x1 && p.x < b.x2 && p.y > b.y1 && p.y < b.y2).toBe(false)
     }
   })
 
   it('keeps the plain default when nothing is in the way', () => {
-    const empty = { boxes: [], segments: [] }
-    expect(clearBendPoint('curve', from, to, empty)).toEqual(defaultArrowControlPoint(from, to))
-    expect(clearBendPoint('square', from, to, empty)).toEqual(defaultElbowBusPoint(from, to))
+    expect(clearCurve(from, to, { boxes: [], segments: [] }, layout.height)).toEqual(defaultArrowCurve(from, to, layout.height))
   })
 })
 
@@ -194,39 +240,75 @@ describe('connectorEnds', () => {
   })
 })
 
-describe('curveSegments', () => {
-  const sample = (from: { x: number; y: number }, to: { x: number; y: number }, bend: { x: number; y: number }) =>
-    connectorSamples('curve', from, to, bend)
+describe('the arrow curve', () => {
+  const turnOver = (pts: Point[], i0: number, i1: number) => {
+    let turn = 0
+    for (let i = i0 + 1; i < i1; i++) {
+      let d = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x) - Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x)
+      while (d > Math.PI) d -= 2 * Math.PI
+      while (d < -Math.PI) d += 2 * Math.PI
+      turn += d
+    }
+    return turn
+  }
+  const from = { x: 0, y: 100 }
+  const to = { x: 200, y: 60 }
 
-  it('draws a circular arc through both ends and the quadratic curve\'s midpoint', () => {
-    const from = { x: 0, y: 100 }
-    const to = { x: 200, y: 60 }
-    const bend = { x: 60, y: 260 }
-    const segments = curveSegments(from, to, bend)
-    expect(segments[segments.length - 1].to).toEqual(to)
-    const pts = sample(from, to, bend)
-    // All samples lie on one circle: its center is equidistant from the three points.
-    const mid = { x: (from.x + 2 * bend.x + to.x) / 4, y: (from.y + 2 * bend.y + to.y) / 4 }
-    const [a, b, c] = [from, mid, to]
+  it('runs from one end to the other, turning by theta in all', () => {
+    const pts = curvePoints(from, to, { theta: 2, lambda: 0.2 }, 400)
+    expect(pts[0]).toEqual(from)
+    expect(pts[pts.length - 1].x).toBeCloseTo(to.x, 6)
+    expect(pts[pts.length - 1].y).toBeCloseTo(to.y, 6)
+    expect(turnOver(pts, 0, 400)).toBeCloseTo(2, 1)
+  })
+
+  it('leaves its start almost straight and bends more towards its end', () => {
+    const pts = curvePoints(from, to, { theta: 3, lambda: 0.3 }, 400)
+    expect(Math.abs(turnOver(pts, 0, 20))).toBeLessThan(Math.abs(turnOver(pts, 380, 400)) / 4)
+  })
+
+  it('is a circular arc when lambda is 0', () => {
+    const pts = curvePoints(from, to, { theta: 2.5, lambda: 0 }, 400)
+    const [a, b, c] = [pts[0], pts[200], pts[400]]
     const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y))
-    const sq = (p: { x: number; y: number }) => p.x * p.x + p.y * p.y
+    const sq = (p: Point) => p.x * p.x + p.y * p.y
     const ox = (sq(a) * (b.y - c.y) + sq(b) * (c.y - a.y) + sq(c) * (a.y - b.y)) / d
     const oy = (sq(a) * (c.x - b.x) + sq(b) * (a.x - c.x) + sq(c) * (b.x - a.x)) / d
     const r = Math.hypot(a.x - ox, a.y - oy)
-    for (const p of pts) expect(Math.hypot(p.x - ox, p.y - oy)).toBeCloseTo(r, 0)
-    expect(Math.min(...pts.map((p) => Math.hypot(p.x - mid.x, p.y - mid.y)))).toBeLessThan(2)
+    for (const p of pts) expect(Math.abs(Math.hypot(p.x - ox, p.y - oy) - r)).toBeLessThan(0.5)
   })
 
-  it('splits a long sweep into pieces of at most a quarter circle', () => {
-    // A deep bend makes the arc sweep well past a half circle.
-    expect(curveSegments({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 200 }).length).toBeGreaterThanOrEqual(3)
+  it('is written as cubic pieces that follow it closely', () => {
+    for (const curve of [{ theta: 4.2, lambda: 0.3 }, { theta: -1.2, lambda: 0.1 }, { theta: 0, lambda: 0.15 }]) {
+      const pts = curvePoints(from, to, curve, 2000)
+      const segments = curveSegments(from, to, curve)
+      expect(segments.length).toBeGreaterThanOrEqual(Math.max(2, Math.ceil(Math.abs(curve.theta) / (Math.PI / 4))))
+      expect(segments[segments.length - 1].to).toEqual(to)
+      let start = from
+      for (const { c1, c2, to: end } of segments) {
+        for (let i = 0; i <= 10; i++) {
+          const t = i / 10
+          const u = 1 - t
+          const p = { x: u ** 3 * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * end.x, y: u ** 3 * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * end.y }
+          expect(Math.min(...pts.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))).toBeLessThan(1)
+        }
+        start = end
+      }
+    }
   })
 
-  it('falls back to a straight line when the bend point is on the chord', () => {
-    const segments = curveSegments({ x: 0, y: 0 }, { x: 90, y: 30 }, { x: 45, y: 15 })
-    expect(segments).toHaveLength(1)
-    expect(segments[0].c1.x).toBeCloseTo(30, 5)
-    expect(segments[0].c1.y).toBeCloseTo(10, 5)
+  it('takes lambda from its length over the tree\'s height, at most 0.3', () => {
+    expect(autoLambda(100, 400)).toBeCloseTo(0.0625, 6)
+    expect(autoLambda(240, 400)).toBeCloseTo(0.15, 6)
+    expect(autoLambda(600, 400)).toBe(0.3)
+  })
+
+  it('fits a curve through a dragged handle', () => {
+    const known = { theta: 2.4, lambda: 0.4 }
+    const target = curveMidpoint(from, to, known)
+    const fitted = fitCurveThrough(from, to, target, { theta: 1, lambda: 0.15 })
+    const mid = curveMidpoint(from, to, fitted)
+    expect(Math.hypot(mid.x - target.x, mid.y - target.y)).toBeLessThan(0.5)
   })
 })
 
@@ -239,8 +321,8 @@ describe('movement arrow round a phrase whose terminals do not line up', () => {
   const obstacles = connectorObstacles(layout, {}, opts)
   const from = arrowAnchor(find('t').node.path, layout, {}, opts)
   const to = arrowAnchor('0-0', layout, {}, opts) // the moved (outer) DP
-  const bend = clearBendPoint('curve', from, to, obstacles)
-  const pts = connectorSamples('curve', from, to, bend)
+  const route = resolveConnectorRoute(connectors[0].id, 'curve', from, to, {}, obstacles, layout.height)
+  const pts = routeSamples(from, to, route)
 
   it('goes round under the PP instead of crossing its branches', () => {
     for (const p of pts) {

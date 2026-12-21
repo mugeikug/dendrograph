@@ -90,6 +90,32 @@ const PHRASE_ANCHOR_LINES = 0.5
 /** Gap below a plain leaf (a trace, usually) and the arrow end attached to it. */
 const LEAF_ANCHOR_GAP = 7
 
+/** Recent answers of the curve searches, by a key naming everything they depend on. */
+const remembered = new Map<string, ArrowCurve>()
+function remember(key: string, compute: () => ArrowCurve): ArrowCurve {
+  const known = remembered.get(key)
+  if (known) return known
+  const value = compute()
+  if (remembered.size >= 500) remembered.delete(remembered.keys().next().value!)
+  remembered.set(key, value)
+  return value
+}
+const pointKey = (p: Point) => `${p.x},${p.y}`
+const obstacleKeys = new WeakMap<object, string>()
+function obstaclesKey(o: Obstacles): string {
+  let key = obstacleKeys.get(o)
+  if (key === undefined) {
+    key = [
+      o.minX,
+      o.maxX,
+      o.boxes.map((b) => `${b.x1},${b.y1},${b.x2},${b.y2}`).join(';'),
+      o.segments.map((g) => `${g.a.x},${g.a.y},${g.b.x},${g.b.y}`).join(';'),
+    ].join('|')
+    obstacleKeys.set(o, key)
+  }
+  return key
+}
+
 /** One cubic piece of a curve, starting where the previous one (or the curve) ends. */
 export interface CurveSegment {
   c1: Point
@@ -97,65 +123,190 @@ export interface CurveSegment {
   to: Point
 }
 
-/** A movement arrow's curve as cubic pieces. The bend point is the handle the user drags;
- *  the curve is the circular arc through both ends and the midpoint of the quadratic
- *  curve that has the bend point as its control point, so it bends evenly all along
- *  (chosen over the plain quadratic curve by the user, 2026-12-21). A nearly straight
- *  one is that quadratic curve, written as a cubic. */
-export function curveSegments(from: Point, to: Point, bend: Point): CurveSegment[] {
-  const quad = (): CurveSegment[] => [{
-    c1: { x: from.x + ((bend.x - from.x) * 2) / 3, y: from.y + ((bend.y - from.y) * 2) / 3 },
-    c2: { x: to.x + ((bend.x - to.x) * 2) / 3, y: to.y + ((bend.y - to.y) * 2) / 3 },
-    to,
-  }]
-  const mid = { x: (from.x + 2 * bend.x + to.x) / 4, y: (from.y + 2 * bend.y + to.y) / 4 }
-  // Circle through from, mid, to.
-  const ax = from.x, ay = from.y, bx = mid.x, by = mid.y, cx = to.x, cy = to.y
-  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
-  const chord = Math.hypot(cx - ax, cy - ay)
-  if (Math.abs(d) < 1e-6 * Math.max(1, chord * chord)) return quad() // (almost) straight
-  const sq = (x: number, y: number) => x * x + y * y
-  const ox = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
-  const oy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
-  const r = Math.hypot(ax - ox, ay - oy)
-  const angle = (p: Point) => Math.atan2(p.y - oy, p.x - ox)
-  // Sweep from `from` to `to` in the direction that passes through `mid`.
-  const norm = (a: number) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
-  const a0 = angle(from)
-  const ccw = norm(angle(mid) - a0) < norm(angle(to) - a0)
-  const sweep = ccw ? norm(angle(to) - a0) : -norm(a0 - angle(to))
-  const pieces = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2)))
-  const step = sweep / pieces
-  const k = (4 / 3) * Math.tan(step / 4) * r
+/** A movement arrow's curve (chosen by the user, 2026-12-21). Its curvature is 0 at the
+ *  start and grows towards `1/r`, quickly at first and then ever more slowly:
+ *  κ(s) = (1/r)(1 − e^(−s/λL)) at distance s along a curve of length L. So the arrow
+ *  leaves its start (the trace) heading straight, and bends more and more on the way
+ *  to the moved phrase. `theta` is how far the curve turns in all (radians; positive
+ *  turns clockwise on screen), `lambda` is λ. With both ends fixed, these two numbers
+ *  fix the shape: the curve for a given pair is the same up to scale and rotation, so
+ *  it is drawn once at length 1 and then fitted onto the two ends. λ near 0 gives a
+ *  circular arc. */
+export interface ArrowCurve {
+  theta: number
+  lambda: number
+}
+
+/** How far a curve may turn: a little short of a full loop, where its ends would meet. */
+const MAX_TURN = (340 * Math.PI) / 180
+/** The range of λ a dragged curve may use; the automatic value is at most 0.3. */
+const MAX_DRAG_LAMBDA = 0.6
+
+/** The curve's heading at distance `s` (0..1) on the unit-length curve. */
+function unitHeading(curve: ArrowCurve, s: number): number {
+  const mu = Math.max(curve.lambda, 1e-3)
+  const k = curve.theta / (1 - mu * (1 - Math.exp(-1 / mu)))
+  return k * (s - mu * (1 - Math.exp(-s / mu)))
+}
+
+/** The curve drawn at length 1 from (0, 0) heading along +x, as `n` + 1 points. */
+function unitCurve(curve: ArrowCurve, n: number): Point[] {
+  const pts: Point[] = [{ x: 0, y: 0 }]
+  let x = 0
+  let y = 0
+  for (let i = 0; i < n; i++) {
+    const a = unitHeading(curve, (i + 0.5) / n)
+    x += Math.cos(a) / n
+    y += Math.sin(a) / n
+    pts.push({ x, y })
+  }
+  return pts
+}
+
+/** How the unit-length curve maps onto from -> to: turned by `rot` and scaled by `scale`. */
+function curveFrame(from: Point, to: Point, unit: Point[]) {
+  const end = unit[unit.length - 1]
+  const scale = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(1e-9, Math.hypot(end.x, end.y))
+  const rot = Math.atan2(to.y - from.y, to.x - from.x) - Math.atan2(end.y, end.x)
+  const c = Math.cos(rot) * scale
+  const sn = Math.sin(rot) * scale
+  const map = (p: Point): Point => ({ x: from.x + c * p.x - sn * p.y, y: from.y + sn * p.x + c * p.y })
+  return { rot, scale, map }
+}
+
+/** Points along the curve from `from` to `to`, evenly spaced along it (`n` + 1 of them). */
+export function curvePoints(from: Point, to: Point, curve: ArrowCurve, n = 96): Point[] {
+  const unit = unitCurve(curve, n)
+  const { map } = curveFrame(from, to, unit)
+  return unit.map(map)
+}
+
+/** The point halfway along the curve: where its handle sits. */
+export function curveMidpoint(from: Point, to: Point, curve: ArrowCurve): Point {
+  const pts = curvePoints(from, to, curve, 96)
+  return pts[48]
+}
+
+function pathLength(pts: Point[]): number {
+  let l = 0
+  for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+  return l
+}
+
+/** The automatic λ: a quarter of the curve's length over the tree's height, at most
+ *  0.3. A short arrow is then close to a circular arc, while one that swings right
+ *  round a phrase (about 1.2 times the tree's height) leaves its start fairly straight
+ *  (user's choice, 2026-12-21). */
+export function autoLambda(length: number, treeHeight: number): number {
+  return Math.min(0.3, length / (4 * Math.max(1, treeHeight)))
+}
+
+/** The curve turning by `theta`, with the automatic λ for its length. The length
+ *  depends on λ a little, so this settles it in two rounds. */
+function curveWithAutoLambda(from: Point, to: Point, theta: number, treeHeight: number): ArrowCurve {
+  let curve = { theta, lambda: 0.15 }
+  for (let i = 0; i < 2; i++) curve = { theta, lambda: autoLambda(pathLength(curvePoints(from, to, curve, 32)), treeHeight) }
+  return curve
+}
+
+/** The curve as cubic pieces, for SVG and Word: one piece per 45° of turning (at
+ *  least two), each matching the curve's ends and directions there. */
+export function curveSegments(from: Point, to: Point, curve: ArrowCurve): CurveSegment[] {
+  const pieces = Math.max(2, Math.ceil(Math.abs(curve.theta) / (Math.PI / 4)))
+  const per = 24
+  const unit = unitCurve(curve, pieces * per)
+  const { rot, scale, map } = curveFrame(from, to, unit)
+  const pieceLength = scale / pieces
   const segments: CurveSegment[] = []
   for (let i = 0; i < pieces; i++) {
-    const t0 = a0 + step * i
-    const t1 = t0 + step
-    const p0 = { x: ox + r * Math.cos(t0), y: oy + r * Math.sin(t0) }
-    const p1 = i === pieces - 1 ? to : { x: ox + r * Math.cos(t1), y: oy + r * Math.sin(t1) }
+    const a0 = unitHeading(curve, i / pieces) + rot
+    const a1 = unitHeading(curve, (i + 1) / pieces) + rot
+    const turn = Math.abs(a1 - a0)
+    // The handle length that makes a cubic follow a circular arc of this turn exactly.
+    const h = turn < 1e-6 ? pieceLength / 3 : (pieceLength * (4 / 3) * Math.tan(turn / 4)) / turn
+    const p0 = i === 0 ? from : map(unit[i * per])
+    const p1 = i === pieces - 1 ? to : map(unit[(i + 1) * per])
     segments.push({
-      c1: { x: p0.x - k * Math.sin(t0), y: p0.y + k * Math.cos(t0) },
-      c2: { x: p1.x + k * Math.sin(t1), y: p1.y - k * Math.cos(t1) },
+      c1: { x: p0.x + h * Math.cos(a0), y: p0.y + h * Math.sin(a0) },
+      c2: { x: p1.x - h * Math.cos(a1), y: p1.y - h * Math.sin(a1) },
       to: p1,
     })
   }
   return segments
 }
 
-/** SVG path data for a curve from `from` (see `curveSegments`). */
-export function curvePathData(from: Point, to: Point, bend: Point): string {
-  return `M ${from.x},${from.y}` + curveSegments(from, to, bend).map((s) => ` C ${s.c1.x},${s.c1.y} ${s.c2.x},${s.c2.y} ${s.to.x},${s.to.y}`).join('')
+/** SVG path data for a curve (see `curveSegments`). */
+export function curvePathData(from: Point, to: Point, curve: ArrowCurve): string {
+  return `M ${from.x},${from.y}` + curveSegments(from, to, curve).map((s) => ` C ${s.c1.x},${s.c1.y} ${s.c2.x},${s.c2.y} ${s.to.x},${s.to.y}`).join('')
+}
+
+/** The curve that passes through `target` halfway along it, or comes as close as it
+ *  can: what dragging a curve's handle does. Among near-equal fits the one closest to
+ *  `hint` (the curve as it was) wins, so the curve does not jump about. */
+export function fitCurveThrough(from: Point, to: Point, target: Point, hint: ArrowCurve): ArrowCurve {
+  return remember(`fit|${pointKey(from)}|${pointKey(to)}|${pointKey(target)}|${hint.theta}|${hint.lambda}`, () => searchCurveThrough(from, to, target, hint))
+}
+
+function searchCurveThrough(from: Point, to: Point, target: Point, hint: ArrowCurve): ArrowCurve {
+  // Compare shapes in the frame of the chord: (target − from) / (to − from), as complex numbers.
+  const cx = to.x - from.x
+  const cy = to.y - from.y
+  const c2 = cx * cx + cy * cy
+  if (c2 < 1e-9) return hint
+  const tx = target.x - from.x
+  const ty = target.y - from.y
+  const zx = (tx * cx + ty * cy) / c2
+  const zy = (ty * cx - tx * cy) / c2
+  const cost = (theta: number, lambda: number, n: number) => {
+    const unit = unitCurve({ theta, lambda }, n)
+    const m = unit[n / 2]
+    const v = unit[n]
+    const v2 = v.x * v.x + v.y * v.y
+    const fx = (m.x * v.x + m.y * v.y) / v2
+    const fy = (m.y * v.x - m.x * v.y) / v2
+    return (fx - zx) ** 2 + (fy - zy) ** 2 + 1e-5 * ((theta - hint.theta) ** 2 + (lambda - hint.lambda) ** 2)
+  }
+  let best = { theta: hint.theta, lambda: hint.lambda, c: cost(hint.theta, hint.lambda, 48) }
+  const step = (4 * Math.PI) / 180
+  for (let theta = -MAX_TURN; theta <= MAX_TURN + 1e-9; theta += step) {
+    for (let lambda = 0; lambda <= MAX_DRAG_LAMBDA + 1e-9; lambda += 0.05) {
+      const c = cost(theta, lambda, 48)
+      if (c < best.c) best = { theta, lambda, c }
+    }
+  }
+  // Refine around the best grid point.
+  best.c = cost(best.theta, best.lambda, 96)
+  let dt = step / 2
+  let dl = 0.025
+  for (let round = 0; round < 14; round++) {
+    let moved = false
+    for (const [a, b] of [[dt, 0], [-dt, 0], [0, dl], [0, -dl]]) {
+      const theta = Math.max(-MAX_TURN, Math.min(MAX_TURN, best.theta + a))
+      const lambda = Math.max(0, Math.min(MAX_DRAG_LAMBDA, best.lambda + b))
+      const c = cost(theta, lambda, 96)
+      if (c < best.c) {
+        best = { theta, lambda, c }
+        moved = true
+      }
+    }
+    if (!moved) {
+      dt /= 2
+      dl /= 2
+    }
+  }
+  return { theta: best.theta, lambda: best.lambda }
 }
 
 /** Where a movement arrow attaches to a node.
  *  - A plain leaf (e.g. a trace): 7px below its own label.
- *  - A phrase (anything with children, or a triangle): horizontally on the line that
- *    splits the smallest box holding the whole subtree 2:3 (left:right); vertically
- *    4px + half a line below the lowest terminal that this vertical line crosses (falling back to the
- *    terminal nearest to it when the line runs through a gap between terminals).
- *    So the arrow may reach up into the phrase's box, ending under the phrase's middle
- *    rather than under its lowest (possibly far off-center) content -- which reads
- *    clearly as "this whole XP moved" (requested by the user, 2026-12-11).
+ *  - A phrase (anything with children, or a triangle): on the line that splits the
+ *    smallest box holding the whole subtree in half, 4px + half a line below the
+ *    terminal nearest to that line. If the line runs through a terminal's text, the end
+ *    moves left into the nearest gap between terminals instead, so it does not sit
+ *    right under one word as if only that word had moved; with no gap to the left it
+ *    stays put, a whole line below that word (user's choice, 2026-12-21). A phrase with
+ *    a single terminal (a triangle, say) keeps the end right under it: that word is the
+ *    whole phrase.
  *  A terminal is a childless node; a triangle's extent includes its body and yield. */
 export function arrowAnchor(
   path: string,
@@ -167,7 +318,8 @@ export function arrowAnchor(
 ): Point {
   const n = layout.nodesByPath.get(path)
   if (!n) return { x: 0, y: 0 }
-  const terminals: { left: number; right: number; bottom: number }[] = []
+  // `left`/`right`: the node's box. `textLeft`/`textRight`: the text itself (2px clear).
+  const terminals: { left: number; right: number; textLeft: number; textRight: number; bottom: number }[] = []
   let left = Infinity
   let right = -Infinity
   const visit = (d: LayoutNode) => {
@@ -184,27 +336,51 @@ export function arrowAnchor(
         const t = triangleGeometry(d, pos.y, opts, scaleY)
         b = d.node.triangleYield ? t.yieldTextY : t.baseY
       }
-      terminals.push({ left: l, right: r, bottom: b })
+      const textWidth = d.node.isTriangle ? d.width : d.node.label.reduce((w, seg) => w + measureSegmentWidth(seg, opts), 0)
+      terminals.push({ left: l, right: r, textLeft: pos.x - textWidth / 2 - 2, textRight: pos.x + textWidth / 2 + 2, bottom: b })
     }
     d.children.forEach(visit)
   }
   visit(n)
-  // Not the exact middle: 2:3 from the left reads better as "this whole phrase"
-  // (user's preference, 2026-12-11). A leaf's box is just itself, so use its center.
   const isPhrase = n.children.length > 0 || n.node.isTriangle
-  const x = isPhrase ? left + (right - left) * 0.4 : (left + right) / 2
+  let x = (left + right) / 2
   if (!isPhrase) return { x, y: terminals[0].bottom + LEAF_ANCHOR_GAP }
+  const gap = (lines: number, bottom: number) => ({ x, y: bottom + ARROW_ANCHOR_GAP + opts.fontSize * lines })
+  if (terminals.length > 1 && terminals.some((t) => t.textLeft <= x && x <= t.textRight)) {
+    // The terminals' text spans, merged where they overlap.
+    const spans: [number, number][] = []
+    for (const t of [...terminals].sort((p, q) => p.textLeft - q.textLeft)) {
+      const last = spans[spans.length - 1]
+      if (last && t.textLeft <= last[1]) last[1] = Math.max(last[1], t.textRight)
+      else spans.push([t.textLeft, t.textRight])
+    }
+    const i = spans.findIndex(([l, r]) => l <= x && x <= r)
+    const textDistance = (t: { textLeft: number; textRight: number }) => (x < t.textLeft ? t.textLeft - x : x > t.textRight ? x - t.textRight : 0)
+    if (i > 0) x = (spans[i - 1][1] + spans[i][0]) / 2
+    const nearest = Math.min(...terminals.map(textDistance))
+    const bottom = Math.max(...terminals.filter((t) => textDistance(t) - nearest < 1).map((t) => t.bottom))
+    return gap(i > 0 ? PHRASE_ANCHOR_LINES : 1, bottom)
+  }
   const distance = (t: { left: number; right: number }) => (x < t.left ? t.left - x : x > t.right ? x - t.right : 0)
   const nearest = Math.min(...terminals.map(distance))
-  const bottom = Math.max(...terminals.filter((t) => distance(t) === nearest).map((t) => t.bottom))
-  return { x, y: bottom + ARROW_ANCHOR_GAP + opts.fontSize * PHRASE_ANCHOR_LINES }
+  return gap(PHRASE_ANCHOR_LINES, Math.max(...terminals.filter((t) => distance(t) === nearest).map((t) => t.bottom)))
 }
 
-/** Keys in `arrowAdjustments` for a connector's start/end-point nudges. They live in
- *  the same record as the bend-point nudge (keyed by the bare connector id), so saved
- *  files and the "reset all" action cover them with no format change. Stored in the
- *  tree's pre-scale coordinates, like node adjustments. */
+/** Keys in `arrowAdjustments` for a connector's nudges, all in one record so saved files
+ *  and the "reset all" action cover them with no format change. Stored in the tree's
+ *  pre-scale coordinates, like node adjustments.
+ *  - `arrowEndKey`: the start or end point.
+ *  - `arrowMidKey`: a curve's handle, halfway along it.
+ *  - the bare connector id: a square connector's bus point; for a curve, the bend point
+ *    of the earlier curve model, still read from old files (see `curveHandleOffset`). */
 export const arrowEndKey = (connectorId: string, end: 'from' | 'to') => `${connectorId}@${end}`
+export const arrowMidKey = (connectorId: string) => `${connectorId}@mid`
+
+/** The key a reset or a new drag of `key` should also clear: a curve's handle replaces
+ *  the old bend-point nudge stored under the bare id. */
+export function supersededArrowKey(key: string): string | undefined {
+  return key.endsWith('@mid') ? key.slice(0, -'@mid'.length) : undefined
+}
 
 /** A connector's actual start and end points: the automatic anchors (`arrowAnchor`),
  *  each shifted by whatever the user dragged that end by. */
@@ -225,13 +401,11 @@ export function connectorEnds(
   return { from: end(connector.fromPath, 'from'), to: end(connector.toPath, 'to') }
 }
 
-/** Default quadratic-bezier control point for an arrow between two anchors: the
- *  midpoint, bulged downward so the curve arcs below the direct line between them
- *  (matching the "swoop below the tree" convention for movement arrows) rather than
- *  cutting straight through whatever sits between the two nodes. The bulge is generous
- *  on purpose -- a curve that hugs the straight line almost always clips through
- *  intervening labels/branches, and a wide detour is easier to live with (or nudge in
- *  slightly by dragging) than a tight one is to pull outward. */
+/** The shape a movement arrow would take with nothing in the way: the turn of a
+ *  quadratic curve through the midpoint bulged downward, so the arrow swoops below
+ *  the direct line between its ends rather than cutting through whatever sits
+ *  between them. The bulge is generous on purpose: a curve hugging the straight line
+ *  almost always clips intervening labels or branches. */
 export function defaultArrowControlPoint(from: Point, to: Point): Point {
   const dx = to.x - from.x
   const dy = to.y - from.y
@@ -239,17 +413,17 @@ export function defaultArrowControlPoint(from: Point, to: Point): Point {
   return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + bulge }
 }
 
-/** The control point actually used for rendering/export: the default, shifted by
- *  whatever the user dragged (an offset, same pattern as node position adjustments). */
-export function resolveArrowControlPoint(
-  arrowId: string,
-  from: Point,
-  to: Point,
-  arrowAdjustments: ArrowAdjustments,
-): Point {
-  const def = defaultArrowControlPoint(from, to)
-  const adj = arrowAdjustments[arrowId]
-  return { x: def.x + (adj?.dx ?? 0), y: def.y + (adj?.dy ?? 0) }
+function defaultTurn(from: Point, to: Point): number {
+  const b = defaultArrowControlPoint(from, to)
+  let turn = Math.atan2(to.y - b.y, to.x - b.x) - Math.atan2(b.y - from.y, b.x - from.x)
+  while (turn > Math.PI) turn -= 2 * Math.PI
+  while (turn < -Math.PI) turn += 2 * Math.PI
+  return turn
+}
+
+/** The default curve, ignoring obstacles. */
+export function defaultArrowCurve(from: Point, to: Point, treeHeight: number): ArrowCurve {
+  return curveWithAutoLambda(from, to, defaultTurn(from, to), treeHeight)
 }
 
 /** How far below the lower of the two anchors the bus row sits by default -- enough
@@ -269,27 +443,49 @@ export function defaultElbowBusPoint(from: Point, to: Point): Point {
   return { x: (from.x + to.x) / 2, y: Math.max(from.y, to.y) + ELBOW_BUS_MARGIN }
 }
 
-/** The bend point actually used for rendering/export -- a curve's control point or a
- *  square connector's bus point (see `defaultElbowBusPoint`), whichever `shape` calls
- *  for -- shifted by whatever the user dragged. Both shapes share one
- *  adjustment-offset mechanism/storage (`arrowAdjustments`), so switching a tag's
- *  `\linestyle` shape doesn't lose a previously-dragged nudge in a confusing way (it's
- *  just reinterpreted relative to the new shape's own default point). */
-export function resolveConnectorBendPoint(
+/** A connector as drawn: a square connector's bus point, or a curve. `handle` is where
+ *  its drag handle sits and `handleKey` where a drag is stored. */
+export type ConnectorRoute =
+  | { shape: 'square'; bend: Point; handle: Point; handleKey: string }
+  | { shape: 'curve'; curve: ArrowCurve; handle: Point; handleKey: string }
+
+/** A curve's handle nudge, in pre-scale coordinates. Files saved before the curve had a
+ *  handle on it hold the old bend point's nudge under the bare id instead; the curve's
+ *  middle moved about half as far as that point, so half of it is used. */
+export function curveHandleOffset(connectorId: string, arrowAdjustments: ArrowAdjustments, scaleX = 1, scaleY = 1): NodeAdjustment | undefined {
+  const adj = arrowAdjustments[arrowMidKey(connectorId)]
+  if (adj) return adj
+  const old = arrowAdjustments[connectorId]
+  // The old nudge was stored unscaled.
+  return old ? { dx: old.dx / 2 / scaleX, dy: old.dy / 2 / scaleY } : undefined
+}
+
+/** How a connector is drawn: its default shape (clear of `obstacles` if given), then
+ *  whatever the user dragged. A dragged curve passes through its handle. */
+export function resolveConnectorRoute(
   connectorId: string,
   shape: ConnectorShape,
   from: Point,
   to: Point,
   arrowAdjustments: ArrowAdjustments,
-  obstacles?: Obstacles,
-): Point {
-  const def = obstacles
-    ? clearBendPoint(shape, from, to, obstacles)
-    : shape === 'square'
-      ? defaultElbowBusPoint(from, to)
-      : defaultArrowControlPoint(from, to)
-  const adj = arrowAdjustments[connectorId]
-  return { x: def.x + (adj?.dx ?? 0), y: def.y + (adj?.dy ?? 0) }
+  obstacles: Obstacles | undefined,
+  treeHeight: number,
+  scaleX = 1,
+  scaleY = 1,
+): ConnectorRoute {
+  if (shape === 'square') {
+    const def = obstacles ? clearBusPoint(from, to, obstacles) : defaultElbowBusPoint(from, to)
+    const adj = arrowAdjustments[connectorId]
+    const bend = { x: def.x + (adj?.dx ?? 0), y: def.y + (adj?.dy ?? 0) }
+    return { shape, bend, handle: bend, handleKey: connectorId }
+  }
+  const def = obstacles ? clearCurve(from, to, obstacles, treeHeight) : defaultArrowCurve(from, to, treeHeight)
+  const mid = curveMidpoint(from, to, def)
+  const handleKey = arrowMidKey(connectorId)
+  const adj = curveHandleOffset(connectorId, arrowAdjustments, scaleX, scaleY)
+  if (!adj || (adj.dx === 0 && adj.dy === 0)) return { shape, curve: def, handle: mid, handleKey }
+  const handle = { x: mid.x + adj.dx * scaleX, y: mid.y + adj.dy * scaleY }
+  return { shape, curve: fitCurveThrough(from, to, handle, def), handle, handleKey }
 }
 
 /** What a connector's default shape should keep clear of: label/yield text boxes, and
@@ -380,9 +576,8 @@ export function figureExtent(
   for (const connector of connectors) {
     const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
     const shape = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape
-    const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
-    const points = shape === 'square' ? [from, { x: from.x, y: bend.y }, { x: to.x, y: bend.y }, to] : connectorSamples(shape, from, to, bend)
-    for (const p of points) {
+    const route = resolveConnectorRoute(connector.id, shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+    for (const p of routeSamples(from, to, route)) {
       e.minX = Math.min(e.minX, p.x - margin)
       e.maxX = Math.max(e.maxX, p.x + margin)
       e.minY = Math.min(e.minY, p.y - margin)
@@ -392,35 +587,23 @@ export function figureExtent(
   return e
 }
 
-/** Points along a connector, as drawn for the given bend point. */
-export function connectorSamples(shape: ConnectorShape, from: Point, to: Point, bend: Point): Point[] {
+function squareSamples(from: Point, to: Point, busY: number): Point[] {
   const pts: Point[] = []
-  if (shape === 'square') {
-    const legs: [Point, Point][] = [
-      [from, { x: from.x, y: bend.y }],
-      [{ x: from.x, y: bend.y }, { x: to.x, y: bend.y }],
-      [{ x: to.x, y: bend.y }, to],
-    ]
-    for (const [a, b] of legs) {
-      const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4))
-      for (let i = 0; i <= steps; i++) pts.push({ x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps })
-    }
-    return pts
-  }
-  let start = from
-  const segments = curveSegments(from, to, bend)
-  const steps = Math.ceil(80 / segments.length)
-  pts.push(from)
-  for (const { c1, c2, to: end } of segments) {
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      const u = 1 - t
-      const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
-      pts.push({ x: a * start.x + b * c1.x + c * c2.x + d * end.x, y: a * start.y + b * c1.y + c * c2.y + d * end.y })
-    }
-    start = end
+  const legs: [Point, Point][] = [
+    [from, { x: from.x, y: busY }],
+    [{ x: from.x, y: busY }, { x: to.x, y: busY }],
+    [{ x: to.x, y: busY }, to],
+  ]
+  for (const [a, b] of legs) {
+    const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4))
+    for (let i = 0; i <= steps; i++) pts.push({ x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps })
   }
   return pts
+}
+
+/** Points along a connector, as drawn. */
+export function routeSamples(from: Point, to: Point, route: ConnectorRoute): Point[] {
+  return route.shape === 'square' ? squareSamples(from, to, route.bend.y) : curvePoints(from, to, route.curve)
 }
 
 /** How many points of a connector run through text or across a line. Points right at
@@ -432,46 +615,75 @@ function collisionCount(samples: Point[], from: Point, to: Point, obstacles: Obs
   for (const p of samples) {
     if (Math.hypot(p.x - from.x, p.y - from.y) < END_ZONE || Math.hypot(p.x - to.x, p.y - to.y) < END_ZONE) continue
     if (obstacles.boxes.some((b) => p.x > b.x1 - PAD && p.x < b.x2 + PAD && p.y > b.y1 - PAD && p.y < b.y2 + PAD)) hits++
-    else if (obstacles.segments.some((s) => distanceToSegment(p, s.a, s.b) < PAD + 1)) hits++
+    else if (
+      obstacles.segments.some(
+        (s) =>
+          // Cheap reject first: points well outside the segment's own box.
+          p.x > Math.min(s.a.x, s.b.x) - PAD - 1 &&
+          p.x < Math.max(s.a.x, s.b.x) + PAD + 1 &&
+          p.y > Math.min(s.a.y, s.b.y) - PAD - 1 &&
+          p.y < Math.max(s.a.y, s.b.y) + PAD + 1 &&
+          distanceToSegment(p, s.a, s.b) < PAD + 1,
+      )
+    )
+      hits++
   }
   return hits
 }
 
-/** The default bend point, chosen to keep the connector off labels, terminals and
- *  branches where possible: a range of curve depths and sideways shifts (or, for a
- *  square connector, bus-row depths) is tried, and the one touching the fewest things
- *  wins, ties going to the one closest to the plain default shape. */
-export function clearBendPoint(shape: ConnectorShape, from: Point, to: Point, obstacles: Obstacles): Point {
-  const candidates: { bend: Point; cost: number }[] = []
-  if (shape === 'square') {
-    const base = defaultElbowBusPoint(from, to)
-    for (const extra of [0, 12, 24, 36, 48, 64, 80, 100, 130, 160, 200]) {
-      candidates.push({ bend: { x: base.x, y: base.y + extra }, cost: extra / 24 })
-    }
-  } else {
-    const base = defaultArrowControlPoint(from, to)
-    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
-    const bulge = base.y - mid.y
-    const span = Math.max(40, Math.abs(to.x - from.x))
-    for (const k of [1, 0.8, 1.25, 0.6, 1.5, 1.75, 2, 2.5, 3, 0.4, 3.5, 4, 5, 6]) {
-      for (const h of [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
-        candidates.push({ bend: { x: mid.x + h * span, y: mid.y + bulge * k }, cost: Math.abs(k - 1) * 2 + Math.abs(h) * 3 })
-      }
-    }
-  }
-  let best = candidates[0]
+/** How far past the tree's left or right edge the points go: among equally clear
+ *  routes, the one staying inside wins, so the figure does not grow for nothing. */
+function outside(samples: Point[], obstacles: Obstacles): number {
+  if (obstacles.minX === undefined || obstacles.maxX === undefined) return 0
+  return Math.max(0, obstacles.minX - Math.min(...samples.map((p) => p.x)), Math.max(...samples.map((p) => p.x)) - obstacles.maxX)
+}
+
+/** A square connector's default bus point, kept off labels and branches where possible:
+ *  the bus row is tried at a range of depths, and the one touching the fewest things
+ *  wins, ties going to the shallowest. */
+export function clearBusPoint(from: Point, to: Point, obstacles: Obstacles): Point {
+  const base = defaultElbowBusPoint(from, to)
+  let best = base
   let bestHits = Infinity
-  for (const c of candidates) {
-    const samples = connectorSamples(shape, from, to, c.bend)
-    const hits = collisionCount(samples, from, to, obstacles)
-    if (obstacles.minX !== undefined && obstacles.maxX !== undefined) {
-      const out = Math.max(0, obstacles.minX - Math.min(...samples.map((p) => p.x)), Math.max(...samples.map((p) => p.x)) - obstacles.maxX)
-      c.cost += out / 24
-    }
-    if (hits < bestHits || (hits === bestHits && c.cost < best.cost)) {
-      best = c
+  for (const extra of [0, 12, 24, 36, 48, 64, 80, 100, 130, 160, 200]) {
+    const bend = { x: base.x, y: base.y + extra }
+    const hits = collisionCount(squareSamples(from, to, bend.y), from, to, obstacles)
+    if (hits < bestHits) {
+      best = bend
       bestHits = hits
     }
   }
-  return best.bend
+  return best
+}
+
+/** A curve's default shape, kept off labels, terminals and branches where possible:
+ *  turns from almost none to almost a full loop either way are tried (each with the
+ *  automatic λ), and the one touching the fewest things wins, ties going to the one
+ *  closest to the plain default turn (and staying inside the tree). */
+export function clearCurve(from: Point, to: Point, obstacles: Obstacles, treeHeight: number): ArrowCurve {
+  // The search takes a few milliseconds and every render asks again (the canvas, its
+  // size, the export), so answers are kept for the same ends, height and obstacles.
+  return remember(`clear|${pointKey(from)}|${pointKey(to)}|${treeHeight}|${obstaclesKey(obstacles)}`, () => searchClearCurve(from, to, obstacles, treeHeight))
+}
+
+function searchClearCurve(from: Point, to: Point, obstacles: Obstacles, treeHeight: number): ArrowCurve {
+  const plain = defaultTurn(from, to)
+  let best = curveWithAutoLambda(from, to, plain, treeHeight)
+  let bestHits = Infinity
+  let bestCost = Infinity
+  const deg = Math.PI / 180
+  const turns = [plain]
+  for (let d = -340; d <= 340; d += 5) turns.push(d * deg)
+  for (const theta of turns) {
+    const curve = curveWithAutoLambda(from, to, theta, treeHeight)
+    const samples = curvePoints(from, to, curve)
+    const hits = collisionCount(samples, from, to, obstacles)
+    const cost = Math.abs(theta - plain) / (10 * deg) + outside(samples, obstacles) / 24
+    if (hits < bestHits || (hits === bestHits && cost < bestCost)) {
+      best = curve
+      bestHits = hits
+      bestCost = cost
+    }
+  }
+  return best
 }
