@@ -485,19 +485,19 @@
       <h2>Lines along the branches (advanced)</h2>
       <p class="desc">After the tree, write <code>\path[...]{to}{from}</code> to draw a line parallel to the branches from the node <em>from</em> to the node <em>to</em>, such as the route of a search. As with <code>\linestyle</code>, the end comes first. One of the two must be below the other, but the nodes in between need not be named. Like the branches, the line breaks off at a node with a label; at a node without one it turns a corner. A line ending at a node joins up with one starting there, so to change the line type part way, write each stretch on its own.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>to=</code> / <code>from=</code></strong>: the markers at the end and the start (<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>; none by default)</li>
+        <li><strong><code>to=</code> / <code>from=</code></strong>: the markers at the end and the start (<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>; as for <code>\linestyle</code>, an arrow at the end and none at the start by default)</li>
         <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: as for <code>\linestyle</code>. <code>type=</code> also takes <code>wavy</code></li>
         <li><strong><code>offset=</code></strong>: distance from the branches, <code>4pt</code> by default</li>
         <li><strong><code>side=</code></strong>: <code>above</code> the branches (the default) or <code>below</code> them. On an upright branch, above is left and below is right. <code>left</code> / <code>right</code> work too</li>
         <li><strong><code>label=</code>, <code>labelpos=</code></strong>: as for <code>\linestyle</code></li>
-        <li>As with <code>\linestyle</code>, the setting name can be left out where the value tells which it is. Values without names fill the settings in the order above, so <code>\path[arrow, 2pt]</code> puts an arrowhead at the end and makes the line 2pt wide (of two lengths in pt, the first is the width and the second the distance)</li>
+        <li>As with <code>\linestyle</code>, the setting name can be left out where the value tells which it is. Values without names fill the settings in the order above, so <code>\path[circle, 2pt]</code> puts a dot at the end and makes the line 2pt wide (of two lengths in pt, the first is the width and the second the distance)</li>
       </ul>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
-\path[width=2pt, color=gray]{2}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{3}{2}
-\path[width=2pt, color=gray]{4}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{5}{4}</div>
+\path[to=none, width=2pt, color=gray]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}</div>
         <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Gray lines run above the branches from the root to which and to C. From the node in between they turn dashed and end in an arrowhead.</div>
       </div>
@@ -523,10 +523,10 @@
       <p class="desc" style="margin-top:20px;">Together, these settings can draw a figure such as this:</p>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
-\path[width=2pt, color=gray, label=Search]{2}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{3}{2}
-\path[width=2pt, color=gray]{4}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{5}{4}
+\path[to=none, width=2pt, color=gray, label=Search]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}
 \linestyle[width=2pt]{2}{6}
 \domain[hull]{6}</div>
         <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>

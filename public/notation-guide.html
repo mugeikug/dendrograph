@@ -484,19 +484,19 @@
       <h2>枝に沿う線(上級者向け)</h2>
       <p class="desc">木の後ろに <code>\path[...]{終点}{始点}</code> と書くと、始点の節点から終点の節点まで、枝に平行な線を引きます(Search の経路など)。名前は <code>\linestyle</code> と同じく終点が先です。一方がもう一方の下にある必要がありますが、間の節点は飛ばして書けます。線は、ラベルのある節点では枝と同じように途切れ、ラベルのない節点では角を作って曲がります。ある節点で終わる線と、同じ節点から始まる線は、自動でつながります。途中で線種を変えたいときは、区間ごとに書きます。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わりと始めの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は none)</li>
+        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わりと始めの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は <code>\linestyle</code> と同じく、終わりが arrow、始めが none)</li>
         <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code></strong>: <code>\linestyle</code> と同じです。<code>type=</code> には <code>wavy</code>(波線)も使えます</li>
         <li><strong><code>offset=</code> 枝からの距離</strong>: 既定は <code>4pt</code></li>
         <li><strong><code>side=</code> 側</strong>: <code>above</code>(枝の上側。既定) / <code>below</code>(下側)。縦の枝では above が左、below が右です。<code>left</code> / <code>right</code> も使えます</li>
         <li><strong><code>label=</code>・<code>labelpos=</code></strong>: <code>\linestyle</code> と同じです</li>
-        <li>項目名は <code>\linestyle</code> と同じく、値を見れば分かるものなら省けます。省いたときは上の順に当てはめるので、<code>\path[arrow, 2pt]</code> は終わりに矢印、太さ2ptです(pt の値は、1つ目が太さ、2つ目が距離)</li>
+        <li>項目名は <code>\linestyle</code> と同じく、値を見れば分かるものなら省けます。省いたときは上の順に当てはめるので、<code>\path[circle, 2pt]</code> は終わりに丸、太さ2ptです(pt の値は、1つ目が太さ、2つ目が距離)</li>
       </ul>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
-\path[width=2pt, color=gray]{2}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{3}{2}
-\path[width=2pt, color=gray]{4}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{5}{4}</div>
+\path[to=none, width=2pt, color=gray]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}</div>
         <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>根から which と C へ、灰色の線が枝の上側を通ります。途中の節点から先は破線になり、矢印で終わります。</div>
       </div>
@@ -522,10 +522,10 @@
       <p class="desc" style="margin-top:20px;">ここまでの指定を組み合わせると、次のような図も描けます。</p>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
-\path[width=2pt, color=gray, label=Search]{2}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{3}{2}
-\path[width=2pt, color=gray]{4}{1}
-\path[to=arrow, width=2pt, type=dashed, color=gray]{5}{4}
+\path[to=none, width=2pt, color=gray, label=Search]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}
 \linestyle[width=2pt]{2}{6}
 \domain[hull]{6}</div>
         <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>

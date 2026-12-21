@@ -782,7 +782,8 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
       offsetPt: (values.get('offset') as number | undefined) ?? DEFAULT_PATH_OFFSET_PT,
       side: (values.get('side') as PathSpec['side'] | undefined) ?? 'above',
       headFrom: (values.get('from') as EndMarker | undefined) ?? 'none',
-      headTo: (values.get('to') as EndMarker | undefined) ?? 'none',
+      // An arrowhead at the end unless told otherwise, as for \linestyle (user's choice, 2026-12-22).
+      headTo: (values.get('to') as EndMarker | undefined) ?? 'arrow',
       lineType: (values.get('type') as PathLineType | undefined) ?? 'solid',
       color: (values.get('color') as string | undefined) ?? '000000',
     }

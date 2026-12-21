@@ -17,6 +17,9 @@ describe('\\path', () => {
     expect(tree.paths?.[0]).toMatchObject({ headTo: 'arrow', headFrom: 'circle', widthPt: 2, lineType: 'wavy', color: 'ff0000', offsetPt: 3, side: 'below' })
     // So a single marker goes to the end, and a single length is the width, as for \linestyle.
     expect(parseDocument('[A~a [B~b b]]\n\\path[arrow, 2pt]{b}{a}').tree.paths?.[0]).toMatchObject({ headTo: 'arrow', headFrom: 'none', widthPt: 2, offsetPt: 4 })
+    // An arrowhead at the end by default, none at the start, as for \\linestyle.
+    expect(parseDocument('[A~a [B~b b]]\n\\path{b}{a}').tree.paths?.[0]).toMatchObject({ headTo: 'arrow', headFrom: 'none' })
+    expect(parseDocument('[A~a [B~b b]]\n\\path[none]{b}{a}').tree.paths?.[0]).toMatchObject({ headTo: 'none', headFrom: 'none' })
   })
 
   it('may go up as well as down, and needs no [...]', () => {

@@ -22,7 +22,7 @@ function signedDistance(p: Point, a: Point, b: Point): number {
 
 describe('pathDrawings', () => {
   it('runs alongside the branch, offset away from it on the upper side', () => {
-    const { layout, drawings } = draw('[~a [~b b] c]\n\\path{b}{a}')
+    const { layout, drawings } = draw('[~a [~b b] c]\n\\path[to=none]{b}{a}')
     const top = layout.nodesByPath.get('0')!
     const child = layout.nodesByPath.get('0-0')!
     const a = { x: resolvePos(top, {}).x, y: branchStartY(top, top.y, opts) }
@@ -39,7 +39,7 @@ describe('pathDrawings', () => {
   })
 
   it('stops at a label and starts again below it', () => {
-    const { layout, drawings } = draw('[A~a [B [C~c c]]]\n\\path{c}{a}')
+    const { layout, drawings } = draw('[A~a [B [C~c c]]]\n\\path[to=none]{c}{a}')
     const B = layout.nodesByPath.get('0-0')!
     expect(drawings[0].runs).toHaveLength(2)
     expect(drawings[0].runs[0].at(-1)!.y).toBeCloseTo(B.y, 5)
@@ -47,33 +47,33 @@ describe('pathDrawings', () => {
   })
 
   it('turns a corner at a node with no label', () => {
-    const { drawings } = draw('[~a [~m [~c c] d e] f]\n\\path{c}{a}')
+    const { drawings } = draw('[~a [~m [~c c] d e] f]\n\\path[to=none]{c}{a}')
     expect(drawings[0].runs).toHaveLength(1)
     expect(drawings[0].runs[0]).toHaveLength(3)
     // Straight on, the line has no corner at all.
-    expect(draw('[~a [~m [~c c] d] e]\n\\path{c}{a}').drawings[0].runs[0]).toHaveLength(3)
+    expect(draw('[~a [~m [~c c] d] e]\n\\path[to=none]{c}{a}').drawings[0].runs[0]).toHaveLength(3)
   })
 
   it('joins two pieces meeting at a node with no label', () => {
-    const { drawings } = draw('[~a [~m [~c c] d e] f]\n\\path{m}{a}\n\\path[type=dashed]{c}{m}')
+    const { drawings } = draw('[~a [~m [~c c] d e] f]\n\\path[to=none]{m}{a}\n\\path[to=none, type=dashed]{c}{m}')
     expect(drawings[0].runs[0].at(-1)).toEqual(drawings[1].runs[0][0])
     // The same corner as one path through m would turn.
-    expect(drawings[1].runs[0][0]).toEqual(draw('[~a [~m [~c c] d e] f]\n\\path{c}{a}').drawings[0].runs[0][1])
+    expect(drawings[1].runs[0][0]).toEqual(draw('[~a [~m [~c c] d e] f]\n\\path[to=none]{c}{a}').drawings[0].runs[0][1])
     // ...and two starting at the same node, as a search going both ways from the root.
-    const both = draw('[~r [~x x] [~y y]]\n\\path{x}{r}\n\\path{y}{r}')
+    const both = draw('[~r [~x x] [~y y]]\n\\path[to=none]{x}{r}\n\\path[to=none]{y}{r}')
     expect(both.drawings[0].runs[0][0]).toEqual(both.drawings[1].runs[0][0])
     // The corner is above the root, where the two lines on the upper side meet.
     expect(both.drawings[0].runs[0][0].y).toBeLessThan(both.layout.root.y)
   })
 
   it('is drawn from its start to its end, going up as well as down', () => {
-    const down = draw('[A~a [B~b b]]\n\\path{b}{a}').drawings[0].runs[0]
-    const up = draw('[A~a [B~b b]]\n\\path{a}{b}').drawings[0].runs[0]
+    const down = draw('[A~a [B~b b]]\n\\path[to=none]{b}{a}').drawings[0].runs[0]
+    const up = draw('[A~a [B~b b]]\n\\path[to=none]{a}{b}').drawings[0].runs[0]
     expect(up).toEqual([...down].reverse())
   })
 
   it('stops short of the label by as much as the marker reaches', () => {
-    const plain = draw('[A~a [B~b b]]\n\\path{b}{a}').drawings[0]
+    const plain = draw('[A~a [B~b b]]\n\\path[to=none]{b}{a}').drawings[0]
     const arrow = draw('[A~a [B~b b]]\n\\path[to=arrow]{b}{a}').drawings[0]
     const end = plain.runs[0].at(-1)!
     const short = arrow.runs[0].at(-1)!

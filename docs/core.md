@@ -157,7 +157,7 @@ for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options
 `\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, label? }` です。
 
 - `pieces`: SVG パスデータの配列。ラベルのある節点や `labelpos=on` のラベルで線が切れるので、複数になります。波線（`wavy`）もこの中で波になっています。
-- `spec`: `{ fromPath, toPath, headFrom, headTo, lineType, color, … }`。`stroke` は `#${spec.color}`、破線は `dashArray(spec.lineType, widthPx, 長さ)` です（長さは各 `pieces` の線ごと）。印は `arrowDrawings` と同じく、最初の線の `marker-start` と最後の線の `marker-end` に付けます。
+- `spec`: `{ fromPath, toPath, headFrom, headTo, lineType, color, … }`。`headTo` の既定は v0.4.1 から `arrow`（`\linestyle` と同じく、終点に矢印・始点は無し）。`stroke` は `#${spec.color}`、破線は `dashArray(spec.lineType, widthPx, 長さ)` です（長さは各 `pieces` の線ごと）。印は `arrowDrawings` と同じく、最初の線の `marker-start` と最後の線の `marker-end` に付けます。
 - 枝より後、ラベルより先に描くと、本体と同じ重なり方になります。
 
 ### `domainShapes(layout, options?, scaleX?, scaleY?)`
