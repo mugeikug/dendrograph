@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.3.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.4.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -46,9 +46,10 @@ try {
 | 項目 | 意味 |
 |---|---|
 | `path` | 木の中での位置を表す ID（`0`、`0-1` など） |
-| `label` | ラベル。`{ text, script }` の配列。`script` は `normal` / `sub` / `sup` / `italic` / `bold` / `math` |
+| `label` | ラベル。`{ text, script }` の配列。`script` は `normal` / `sub` / `sup` / `italic` / `bold` / `math`。下付き・上付きの一部が斜体・太字のときは、その断片に `style: 'italic'` / `'bold'` が付く（v0.4.0 から。`which_{[\it{q}]}` は「[」「q」（`style: 'italic'`）「]」の3つの `sub` になる） |
 | `children` | 子の配列 |
 | `isTriangle` / `triangleYield` | 三角形で省略する節点か／三角形の下に書く文字列（`label` と同じ形） |
+| `roof` | 三角形の中に句を書いた節点（`[T'! will [VP read it] tomorrow]`。v0.4.0 から）。`isTriangle` は `false` で、三角形の下に並ぶ語と句が `children` になる。子への枝は描かず、代わりに `roofTriangle` の三角形を描く |
 | `arrowTag` | 移動の印（`~tag`）の名前 |
 | `branchTag` / `branchStyles` | `]@名前` の名前／`\branchstyle` の指定（下の `branchLines` と `branchStyleOf` で読む） |
 
@@ -62,6 +63,10 @@ try {
 | `treeSize` | `\treesize` の指定 `{ height?, width? }`。100% が `1`。書かれていない項目は無い |
 | `branchWidthPt` | 全部の枝に共通の太さの指定（pt）。無ければ `undefined` |
 | `lineStyles` | `\linestyle` の指定（`Map`）。`resolveLineStyle(tag, lineStyles, 枝の太さpt)` で読む |
+
+`\linestyle[...]{名前1}{名前2}`・`\path`・`\domain`（v0.4.0 から）の指定は、`tree`（根）の `links` / `paths` / `domains` に入ります。描くときは下の `detectConnectors`・`pathLines`・`domainShapes` を使えば、これらを直接読む必要はありません。
+
+語の一部に付けた名前（`` which_{[q]}`q1 ``）は、その断片の `anchor` に入ります。断片が複数にわたるとき（`` _{[\it{q}]}`q1 ``）は、最初の断片に `anchor` と、いくつの断片にかかるかを表す `anchorSpan` が付きます。
 
 縦横の比率は、`layoutTree` の結果の `x` と `y` に掛けます。文字の大きさ、`labelGap`、三角形の幅には掛けません。三角形の高さは、下の表のとおり行の間隔から決めます。
 
@@ -79,13 +84,15 @@ try {
 | 三角形の底辺（幅は `width`） | `y + o.rowHeight × 縦の比率`（`y` は比率を掛けたあとの値。次の行の高さなので、下の文字列が隣の枝の先と揃う） |
 | 三角形の下の文字列のベースライン | 底辺 `+ o.fontSize` |
 
+三角形の中に句を書いた節点（`roof`）では、子の語や句が次の行に並び、ラベルのない句と三角形だけは、その行より少し下（`y` がその分大きい）から始まります。
+
 `measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。
 
 ### `branchLines(root, defaultWidthPt)`
 
 描くべき枝を `{ from, to, widthPt, lineType }` の配列で返します。`from` と `to` は `layoutTree` の節点で、`lineType` は `solid` / `dashed` / `dotted` です。`none` の枝は含まれません。`none` で枝を伸ばしたところは1本の線にまとまっているので、`children` をたどらずに、この配列のとおりに線を引いてください。
 
-三角形の線の見た目は `branchStyleOf(node, 0, defaultWidthPt)` で分かります（`node` は `TreeNode`。`lineType` が `none` なら描かない）。
+三角形の線の見た目は `branchStyleOf(node, 0, defaultWidthPt)` で分かります（`node` は `TreeNode`。`lineType` が `none` なら描かない）。`roof` の節点の子への枝は、この配列に含まれません。
 
 `stroke-dasharray` の値は `dashArray(lineType, 太さpx)` で得られます（1pt = 4/3px。`dotted` では `stroke-linecap: round` も必要）。
 
@@ -99,7 +106,7 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 
 ### `detectConnectors(tree)`
 
-同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`fromPath` が痕跡（矢印の始点）、`toPath` が移動先です。
+同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`fromPath` が痕跡（矢印の始点）、`toPath` が移動先です。`\linestyle[...]{名前1}{名前2}` で引く線も含みます（v0.4.0 から）。語の一部が端のときは `fromAnchor` / `toAnchor` にその名前が入ります。
 
 ### `arrowDrawings(layout, connectors, options?, lineStyles?, scaleX?, scaleY?)`
 
@@ -110,17 +117,25 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 | `connector` | `detectConnectors` の要素 |
 | `from` / `to` | 始点・終点 `{ x, y }`（px。`layoutTree` の座標に縦横の比率を掛けたもの） |
 | `d` | 線の SVG パスデータ（`<path d="…">` にそのまま使える） |
-| `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType }`。`\linestyle` があればそれ、無ければ既定値 |
+| `pieces` | 実際に描く線（v0.4.0 から）。ふつうは `[d]`。ラベルを線の上に置く（`labelpos=on`）ときは、ラベルの両側の2本 |
+| `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType, color, label? }`。`\linestyle` があればそれ、無ければ既定値。`color` は `"ff0000"` のような16進6桁 |
+| `label` | ラベルを置く位置（v0.4.0 から。下の「線のラベル」） |
 
 - `options` は `layoutTree` に渡したものと同じものを渡してください（`measureText` や `fontSize` で終点の位置が変わります）。`\linestyle` を使うときは、`parseDocument` の `lineStyles` と、枝の太さを `options.branchWidthPt` に渡します。
 - `scaleX` / `scaleY` は縦横の比率（`\treesize`）です。
 - 終点は移動した句の真ん中の下です。その線が語にかかるときは左の語と語のすきまに移ります。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
-- 矢印の先は SVG の `marker` で描きます。`headTo === 'arrow'` なら `marker-end`、`headFrom === 'arrow'` なら `marker-start` に付けます。Dendrograph 本体では次のものを使っています。
+- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。大きさは線の太さに比例します。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。
 
 ```html
-<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5"
+<!-- arrow -->
+<marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5"
         markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-  <path d="M 0 0 L 10 5 L 0 10 z" fill="black" />
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000" />
+</marker>
+<!-- circle（square は circle の代わりに <rect x="0" y="0" width="10" height="10" fill="#000000" />） -->
+<marker id="m-circle" viewBox="0 0 10 10" refX="5" refY="5"
+        markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse">
+  <circle cx="5" cy="5" r="5" fill="#000000" />
 </marker>
 ```
 
@@ -135,11 +150,35 @@ for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options
 
 ### `figureBounds(layout, connectors, options?, lineStyles?, scaleX?, scaleY?)`
 
-木と矢印の全体が収まる範囲 `{ minX, minY, maxX, maxY }`（px）を返します（v0.3.0 から）。矢印は木の外へ回り込むことがあり、`minX` や `minY` が負になることもあります。SVG の大きさは `layoutTree` の `width` / `height` ではなく、この範囲から決めてください（例: `viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}"`）。引数は `arrowDrawings` と同じです。
+木と矢印（v0.4.0 からは `\path`・`\domain`・ラベルも）の全体が収まる範囲 `{ minX, minY, maxX, maxY }`（px）を返します（v0.3.0 から）。矢印は木の外へ回り込むことがあり、`minX` や `minY` が負になることもあります。SVG の大きさは `layoutTree` の `width` / `height` ではなく、この範囲から決めてください（例: `viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}"`）。引数は `arrowDrawings` と同じです。
+
+### `pathLines(layout, options?, scaleX?, scaleY?)`
+
+`\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, label? }` です。
+
+- `pieces`: SVG パスデータの配列。ラベルのある節点や `labelpos=on` のラベルで線が切れるので、複数になります。波線（`wavy`）もこの中で波になっています。
+- `spec`: `{ fromPath, toPath, headFrom, headTo, lineType, color, … }`。`stroke` は `#${spec.color}`、破線は `dashArray(spec.lineType, widthPx)` です。印は `arrowDrawings` と同じく、最初の線の `marker-start` と最後の線の `marker-end` に付けます。
+- 枝より後、ラベルより先に描くと、本体と同じ重なり方になります。
+
+### `domainShapes(layout, options?, scaleX?, scaleY?)`
+
+`\domain` の図形を返します（v0.4.0 から）。木より先（後ろ）に描きます。
+
+- `kind: 'rect'` / `'ellipse'`: `box` `{ x, y, w, h }` に収まる四角・楕円
+- `kind: 'polygon'`: `points` を結ぶ多角形（`hull`）
+- `spec.fill`: 塗りの色（16進6桁。無ければ塗らない）。`spec.line`: 枠線 `{ widthPt, lineType, color }`（無ければ描かない）
+
+### `roofTriangle(node, options?, scaleX?, scaleY?)`
+
+`roof` の節点（`layoutTree` の節点）の三角形の頂点 `{ apex, left, right }` を返します（v0.4.0 から）。線の見た目は三角形と同じく `branchStyleOf(node.node, 0, defaultWidthPt)` です。
+
+### 線のラベル
+
+`arrowDrawings` と `pathLines` の `label` は `{ segments, center, box, baselineY }` です。`segments` を `label` と同じように、`x = center.x`、ベースライン `baselineY` で中央揃えにして描きます。`box` は文字の占める範囲です。
 
 ### 下付き・上付き文字を SVG で描くとき
 
-`<tspan>` には `y` ではなく `dy`（直前からのずれ）を指定してください。`text-anchor="middle"` の中で `y` を指定すると、ブラウザが文字片ごとに中央揃えをし直し、位置が崩れます。
+`<tspan>` には `y` ではなく `dy`（直前からのずれ）を指定してください。`text-anchor="middle"` の中で `y` を指定すると、ブラウザが文字片ごとに中央揃えをし直し、位置が崩れます。断片に `style` があれば、`font-style="italic"` / `font-weight="bold"` を付けます。
 
 ### 数式（`$...$`）
 

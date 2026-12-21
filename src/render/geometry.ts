@@ -1,11 +1,11 @@
 import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { ptToPx, resolveLineStyle, type ConnectorShape, type LineStyleSpec, type ResolvedLineStyle } from '../core/lineStyle'
+import { ptToPx, resolveLineStyle, type ConnectorShape, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 import type { LabelSegment } from '../core/treeModel'
-import { pathDrawings, runCommands, type PathCommand } from './pathGeometry'
-import { labelExtentPoints, labelLine } from './lineLabel'
-import { domainDrawings, domainExtentPoints } from './domainGeometry'
+import { commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { labelExtentPoints, labelLine, type PlacedLabel } from './lineLabel'
+import { domainDrawings, domainExtentPoints, type DomainDrawing } from './domainGeometry'
 
 export interface NodeAdjustment {
   dx: number
@@ -823,8 +823,13 @@ export interface ArrowDrawing {
   to: Point
   /** SVG path data for the line. */
   d: string
+  /** The line as drawn: `d`, or the pieces either side of a label written `on` it. The
+   *  start marker goes on the first piece, the end marker on the last. */
+  pieces: string[]
   /** Its look: `\linestyle` if written for the tag, else the defaults. */
   style: ResolvedLineStyle
+  /** The label written with `label=`, placed. */
+  label?: PlacedLabel
 }
 
 /** Every movement arrow of a laid-out tree, shaped and placed as Dendrograph draws it
@@ -851,8 +856,44 @@ export function arrowDrawings(
       route.shape === 'square'
         ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`
         : curvePathData(from, to, route.curve)
-    return { connector, from, to, d, style }
+    const lined = labelLine([routeCommands(from, to, route)], style.label, opts, routeLabelPoint(from, to, route))
+    const pieces = style.label?.position === 'on' ? lined.runs.map(commandsPathData) : [d]
+    return { connector, from, to, d, pieces, style, ...(lined.label && { label: lined.label }) }
   })
+}
+
+/** A `\path` line ready to draw (for dendrograph-core, see `pathLines`). */
+export interface PathLine {
+  spec: PathSpec
+  /** SVG path data, one piece for each stretch between labelled nodes (and either side
+   *  of a label written `on` it), from `spec.fromPath` to `spec.toPath`. The start
+   *  marker goes on the first piece, the end marker on the last. */
+  pieces: string[]
+  widthPx: number
+  label?: PlacedLabel
+}
+
+/** Every `\path` line of a laid-out tree, as Dendrograph draws it (for dendrograph-core). */
+export function pathLines(layout: LayoutResult, options: Partial<LayoutOptions> = {}, scaleX = 1, scaleY = 1): PathLine[] {
+  const opts = { ...defaultLayoutOptions, ...options }
+  return pathDrawings(layout, opts, {}, scaleX, scaleY).map(({ spec, runs, widthPx }) => {
+    const lined = labelLine(
+      runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
+      spec.label,
+      opts,
+    )
+    return { spec, pieces: lined.runs.map(commandsPathData), widthPx, ...(lined.label && { label: lined.label }) }
+  })
+}
+
+/** Every `\domain` shape of a laid-out tree (for dendrograph-core): to draw behind it. */
+export function domainShapes(layout: LayoutResult, options: Partial<LayoutOptions> = {}, scaleX = 1, scaleY = 1): DomainDrawing[] {
+  return domainDrawings(layout, { ...defaultLayoutOptions, ...options }, {}, scaleX, scaleY)
+}
+
+/** The triangle over a roof's children (`TreeNode.roof`; for dendrograph-core). */
+export function roofTriangle(n: LayoutNode, options: Partial<LayoutOptions> = {}, scaleX = 1, scaleY = 1): { apex: Point; left: Point; right: Point } {
+  return roofGeometry(n, {}, { ...defaultLayoutOptions, ...options }, scaleX, scaleY)
 }
 
 /** The box the tree and its movement arrows take up, in layout px (for
