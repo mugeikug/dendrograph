@@ -30,7 +30,6 @@ const FONTS = '<a:latin typeface="Times New Roman"/><a:ea typeface="Times New Ro
  *  use the same `baseline` offsets Word itself writes for them (-25000 / 30000). */
 function drawingRuns(segments: LabelSegment[], fontSizePx: number): string {
   const basePt = Math.round(fontSizePx * 0.75 * 2) / 2
-  const smallPt = Math.round(basePt * 2 * 0.68) / 2
   const sz = (pt: number) => Math.round(pt * 100)
   return segments
     .map((seg) => {
@@ -42,8 +41,10 @@ function drawingRuns(segments: LabelSegment[], fontSizePx: number): string {
         return `<a14:m>${omml}</a14:m>`
       }
       let attrs = `lang="en-US" sz="${sz(basePt)}"`
-      if (seg.script === 'sub') attrs = `lang="en-US" sz="${sz(smallPt)}" baseline="-25000"`
-      else if (seg.script === 'sup') attrs = `lang="en-US" sz="${sz(smallPt)}" baseline="30000"`
+      // Word shrinks a run with a baseline shift by itself (as it does a docx subscript),
+      // so the run keeps the full size.
+      if (seg.script === 'sub') attrs += ' baseline="-25000"'
+      else if (seg.script === 'sup') attrs += ' baseline="30000"'
       if (seg.script === 'italic' || seg.style === 'italic') attrs += ' i="1"'
       else if (seg.script === 'bold' || seg.style === 'bold') attrs += ' b="1"'
       return `<a:r><a:rPr ${attrs}>${FONTS}</a:rPr><a:t>${escapeXml(seg.text)}</a:t></a:r>`

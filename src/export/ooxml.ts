@@ -49,7 +49,6 @@ function escapeXml(s: string): string {
 
 function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string {
   const baseHalfPt = Math.round(fontSizePx * 0.75 * 2)
-  const smallHalfPt = Math.round(baseHalfPt * 0.68)
   const fonts = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
   return segments
     .map((seg) => {
@@ -61,7 +60,9 @@ function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string 
       let rPr: string
       if (seg.script === 'sub' || seg.script === 'sup') {
         const style = seg.style === 'italic' ? '<w:i/>' : seg.style === 'bold' ? '<w:b/>' : ''
-        rPr = `<w:rPr>${fonts}${style}<w:sz w:val="${smallHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
+        // Word draws a run marked as a sub/superscript smaller by itself, so it gets
+        // the full size here: a smaller size on top of that made it far too small.
+        rPr = `<w:rPr>${fonts}${style}<w:sz w:val="${baseHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
       } else if (seg.script === 'italic') {
         rPr = `<w:rPr>${fonts}<w:i/><w:sz w:val="${baseHalfPt}"/></w:rPr>`
       } else if (seg.script === 'bold') {
