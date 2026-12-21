@@ -27,7 +27,11 @@ import { copyGvmlToClipboard, detectTauriHost, openInBrowser, saveDocxFile, save
 import { getLang, setLang as storeLang, tr, type Lang } from './i18n'
 import './App.css'
 
-const SAMPLE = `[S [NP! the very old man] [VP [V saw] [NP a_{1} dog^{*}]]]`
+// A typical analysis using the main notation: triangles, sub/superscripts, italics,
+// chained movement and a dashed arrow (\linestyle), shrunk to 67% (\treesize).
+const SAMPLE = String.raw`[CP [NP_{i}!~1 which girl] [C' does [IP John~2 [I' I^0 [\it{v}P t~1 [\it{v}P t~2 [\it{v}' persuade [VP t~1 [V' V [CP C [IP PRO [I' to [\it{v}P! criticize herself_i]]]]]]]]]]]]]
+\linestyle[curve, arrow, none, 1pt, dashed]{2}
+\treesize[67%]`
 
 const isDialog = isDialogWindow()
 const isVsto = detectVstoHost()

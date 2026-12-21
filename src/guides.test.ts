@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDocument } from './core/parser'
 
 const guides = import.meta.glob<string>('../public/notation-guide*.html', { query: '?raw', import: 'default', eager: true })
+const figures = import.meta.glob<string>('../public/guide-figures/*.svg', { query: '?raw', import: 'default', eager: true })
 
 /** The notation examples, minus those a wide gap puts side by side in one box. */
 const examples = (html: string) => [...html.matchAll(/<div class="code">([\s\S]*?)<\/div>/g)].flatMap((m) => m[1].split(/ {4,}/))
@@ -13,5 +14,23 @@ describe('notation guides', () => {
     expect(a).toEqual(b)
     expect(a.length).toBeGreaterThan(10)
     for (const example of a) expect(() => parseDocument(example)).not.toThrow()
+  })
+
+  it('show each example\'s figure, drawn from that very notation (rerun `npm run guide:figures` if not)', () => {
+    const decode = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    for (const html of Object.values(guides)) {
+      const blocks = [...html.matchAll(/<div class="code">([\s\S]*?)<\/div>\s*<div class="figure">([\s\S]*?)<\/div>/g)]
+      expect(blocks.length).toBe([...html.matchAll(/<div class="code">/g)].length)
+      for (const [, code, figure] of blocks) {
+        const srcs = [...figure.matchAll(/<img src="(guide-figures\/[^"]+\.svg)"/g)].map((m) => m[1])
+        const parts = code.split(/ {4,}/)
+        expect(srcs.length).toBe(parts.length)
+        srcs.forEach((src, i) => {
+          const svg = figures[`../public/${src}`]
+          expect(svg, src).toBeDefined()
+          expect(decode(/<desc>([\s\S]*?)<\/desc>/.exec(svg)![1]), src).toBe(decode(parts[i]))
+        })
+      }
+    }
   })
 })

@@ -13,6 +13,7 @@ dist-ssr
 dist-vsto
 dist-vsto-spike
 dist-core
+dist-guide
 *.local
 *.tsbuildinfo
 .env
