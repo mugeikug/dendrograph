@@ -38,16 +38,32 @@ function parseInlineText(raw: string): LabelSegment[] {
     last = re.lastIndex
   }
   if (last < raw.length) push(raw.slice(last), 'normal', undefined)
-  return segments.map((seg) => (seg.text.includes(ESCAPED_BACKTICK) ? { ...seg, text: seg.text.split(ESCAPED_BACKTICK).join('`') } : seg))
+  return segments.map((seg) => (/[\uE000-\uE004]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
+}
+
+/** Escaped characters that would otherwise mean something to the label reader ("\`" a
+ *  name, "\{" "\}" a group) or the tree reader ("\[" "\]" a subtree), each held as a
+ *  private-use character while a label is read, then put back. */
+const ESCAPES: [RegExp, string, string][] = [
+  [/\\`/g, '\uE000', '`'],
+  [/\\\[/g, '\uE001', '['],
+  [/\\\]/g, '\uE002', ']'],
+  [/\\\{/g, '\uE003', '{'],
+  [/\\\}/g, '\uE004', '}'],
+]
+
+function escapeMarks(text: string): string {
+  return ESCAPES.reduce((t, [re, mark]) => t.replace(re, mark), text)
+}
+
+function unescapeMarks(text: string): string {
+  return ESCAPES.reduce((t, [, mark, ch]) => t.split(mark).join(ch), text)
 }
 
 /** A name after a group: "`name" or "`{name with spaces}", as an optional regex part
  *  capturing the name. (The plain-group form above drops the final "?", as the name is
  *  what makes it a group.) */
 const ANCHOR = String.raw`(?:\x60(\{[^{}]*\}|[^\s\x60~@$\[\]{}\\_^,]+))?`
-
-/** Stands in for an escaped "\`" while a label is read, so it is never taken for a name. */
-const ESCAPED_BACKTICK = '\uE000'
 
 function anchorName(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined
@@ -68,8 +84,8 @@ function parseLabelSegments(raw: string): LabelSegment[] {
 
   const flushPlain = (end: number) => {
     if (end <= plainStart) return
-    const chunk = raw.slice(plainStart, end).replace(/\\\$/g, '$').replace(/\\`/g, ESCAPED_BACKTICK)
-    segments.push(...parseInlineText(chunk))
+    const chunk = raw.slice(plainStart, end).replace(/\\\$/g, '$')
+    segments.push(...parseInlineText(escapeMarks(chunk)))
   }
 
   while (i < raw.length) {
@@ -148,6 +164,10 @@ function readToken(s: ParserState): string {
       s.pos++
       let depth = 1
       while (s.pos < s.input.length && depth > 0) {
+        if (s.input[s.pos] === '\\') {
+          s.pos += 2
+          continue
+        }
         if (s.input[s.pos] === '{') depth++
         else if (s.input[s.pos] === '}') depth--
         s.pos++
@@ -194,7 +214,8 @@ function unwrapOuterBraces(raw: string): string {
   if (raw.length < 2 || raw[0] !== '{' || raw[raw.length - 1] !== '}') return raw
   let depth = 0
   for (let i = 0; i < raw.length; i++) {
-    if (raw[i] === '{') depth++
+    if (raw[i] === '\\') i++
+    else if (raw[i] === '{') depth++
     else if (raw[i] === '}') {
       depth--
       if (depth === 0) return i === raw.length - 1 ? raw.slice(1, -1) : raw
@@ -298,6 +319,62 @@ function readBranchTag(s: ParserState): string | undefined {
   return (m[1] ?? m[2]).trim()
 }
 
+/** Whether a triangle's yield, starting at `s.pos`, holds a phrase of its own: a "["
+ *  outside braces, math and escapes, as in `[! … [read [which [! book]]] …]`. Leaves
+ *  `s.pos` where it was. */
+function yieldHasPhrase(s: ParserState): boolean {
+  const probe: ParserState = { input: s.input, pos: s.pos }
+  for (;;) {
+    skipWs(probe)
+    const ch = probe.input[probe.pos]
+    if (ch === undefined || ch === ']') return false
+    if (ch === '[') return true
+    if (readToken(probe).length === 0) return false
+  }
+}
+
+/** A triangle over a row of words and phrases (`TreeNode.roof`): the words between two
+ *  phrases make one terminal, as a yield does, unless one of them is named with "~". */
+function parseRoof(s: ParserState, path: string, label: LabelSegment[], arrowTag: string | undefined): TreeNode {
+  const children: TreeNode[] = []
+  let words: string[] = []
+  const leaf = (segments: LabelSegment[], tag?: string): TreeNode => ({
+    path: `${path}-${children.length}`,
+    label: segments,
+    children: [],
+    isTriangle: false,
+    ...(tag !== undefined && { arrowTag: tag }),
+  })
+  const flush = () => {
+    if (words.length > 0) children.push(leaf(parseLabelSegments(unwrapYieldWords(words.join(' ')))))
+    words = []
+  }
+  for (;;) {
+    skipWs(s)
+    if (s.pos >= s.input.length) throw new ParseError('"]" が閉じられていません', 'A closing "]" is missing', s.pos)
+    if (s.input[s.pos] === ']') {
+      s.pos++
+      break
+    }
+    if (s.input[s.pos] === '[') {
+      flush()
+      children.push(parseNode(s, `${path}-${children.length}`))
+      continue
+    }
+    const word = readToken(s)
+    const { rest, arrowTag: wordTag } = parseLabelToken(word, false)
+    if (wordTag === undefined) {
+      words.push(word)
+      continue
+    }
+    flush()
+    children.push(leaf(parseLabelSegments(rest), wordTag))
+  }
+  flush()
+  const branchTag = readBranchTag(s)
+  return { path, label, children, isTriangle: false, roof: true, arrowTag, ...(branchTag !== undefined && { branchTag }) }
+}
+
 function parseNode(s: ParserState, path: string): TreeNode {
   if (s.input[s.pos] !== '[') {
     throw new ParseError(`"[" が必要です`, '"[" expected', s.pos)
@@ -317,11 +394,13 @@ function parseNode(s: ParserState, path: string): TreeNode {
   skipWs(s)
 
   if (isTriangle) {
-    let depth = 1
     const yieldStart = s.pos
+    if (yieldHasPhrase(s)) return parseRoof(s, path, label, arrowTag)
+    let depth = 1
     while (s.pos < s.input.length && depth > 0) {
       const ch = s.input[s.pos]
-      if (ch === '[') depth++
+      if (ch === '\\') s.pos++
+      else if (ch === '[') depth++
       else if (ch === ']') {
         depth--
         if (depth === 0) break

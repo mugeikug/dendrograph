@@ -402,6 +402,12 @@
         <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>NP から三角形が下に伸び、その下に "the very old man" と表示されます。</div>
       </div>
+      <p class="desc" style="margin-top:20px;">三角形の中に <code>[...]</code> を書くと、三角形の下にその句が描かれます。三角形の下には、語と句が一列に並びます。句の中には、さらに三角形や <code>~名前</code> も書けます。三角形の中で文字としての <code>[</code> <code>]</code> を書きたいときは、<code>\[</code> <code>\]</code> と書きます(<code>_{[q]}</code> のように <code>{ }</code> の中ならそのままで構いません)。</p>
+      <div class="example">
+        <div class="code">[TP [DP she] [T'! will [VP read [DP which [! book]]] tomorrow]]</div>
+        <div class="figure"><img src="guide-figures/triangle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>T' の三角形の下に will・VP・tomorrow が並び、VP はふつうの枝で which book まで続きます。</div>
+      </div>
     </section>
 
     <section class="entry" id="script">
@@ -567,7 +573,7 @@
 
     <section class="entry" id="escape">
       <h2>記号自体を書きたいとき</h2>
-      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。<code>`</code> も特別なのは <code>}</code> や <code>$</code> の直後だけです。そこで文字として使いたいときは <code>\`</code> と書きます。</p>
+      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。<code>`</code> も特別なのは <code>}</code> や <code>$</code> の直後だけです。そこで文字として使いたいときは <code>\`</code> と書きます。角括弧や波括弧を文字として書きたいときは、<code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> と書きます(例: <code>which\[q\]</code> で「which[q]」)。<code>$...$</code> の中には当てはまりません。</p>
     </section>
 
     <section class="entry" id="math">

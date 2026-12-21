@@ -12,6 +12,7 @@ import { labelLine } from './lineLabel'
 import {
   nodeGeometry,
   triangleGeometry,
+  roofGeometry,
   branchStartY,
   treeBranches,
   resolveConnectorRoute,
@@ -272,6 +273,10 @@ function DraggableNode({
           )}
         </>
       )}
+      {n.node.roof && outline.lineType !== 'none' && (() => {
+        const { apex, left, right } = roofGeometry(n, adjustments, opts, scaleX, scaleY)
+        return <polygon points={`${apex.x},${apex.y} ${left.x},${left.y} ${right.x},${right.y}`} fill="none" {...strokeProps(outline.widthPt, outline.lineType)} />
+      })()}
     </g>
   )
 }

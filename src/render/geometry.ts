@@ -72,6 +72,23 @@ export function triangleGeometry(n: LayoutNode, topY: number, opts: LayoutOption
   return { apexY, baseY, yieldTextY: baseY + opts.fontSize }
 }
 
+/** The triangle over a roof's children (`TreeNode.roof`): from below the node's label down
+ *  to where its children's row begins, as wide as the children there. */
+export function roofGeometry(n: LayoutNode, adjustments: Adjustments, opts: LayoutOptions, scaleX = 1, scaleY = 1, apexY?: number): { apex: Point; left: Point; right: Point } {
+  const pos = resolvePos(n, adjustments, scaleX, scaleY)
+  const t = triangleGeometry(n, pos.y, opts, scaleY)
+  let left = Infinity
+  let right = -Infinity
+  for (const c of n.children) {
+    const x = resolvePos(c, adjustments, scaleX, scaleY).x
+    const half = Math.max(c.width, opts.minNodeWidth) / 2
+    left = Math.min(left, x - half)
+    right = Math.max(right, x + half)
+  }
+  if (n.children.length === 0) left = right = pos.x
+  return { apex: { x: pos.x, y: apexY ?? t.apexY }, left: { x: left, y: t.baseY }, right: { x: right, y: t.baseY } }
+}
+
 /** Keeps a triangle pointing downward-open when the tree is squashed so far that the rows
  *  leave no room between label and yield. */
 const MIN_TRIANGLE_HEIGHT = 4
@@ -583,6 +600,10 @@ export function connectorObstacles(
       const br = { x: pos.x + n.width / 2, y: t.baseY }
       if (branchStyleOf(n.node, 0, opts.branchWidthPt).lineType !== 'none') segments.push({ a: apex, b: bl }, { a: apex, b: br }, { a: bl, b: br })
       if (n.node.triangleYield) boxes.push(textBox(pos.x, n.width, t.yieldTextY))
+    }
+    if (n.node.roof && branchStyleOf(n.node, 0, opts.branchWidthPt).lineType !== 'none') {
+      const { apex, left, right } = roofGeometry(n, adjustments, opts, scaleX, scaleY)
+      segments.push({ a: apex, b: left }, { a: apex, b: right }, { a: left, b: right })
     }
   }
   for (const { from, to } of treeBranches(layout, adjustments, opts)) {

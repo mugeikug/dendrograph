@@ -23,6 +23,10 @@ export interface TreeNode {
   isTriangle: boolean
   /** Only set when isTriangle is true: the text drawn under the triangle. */
   triangleYield?: LabelSegment[]
+  /** A triangle over a row of words and phrases, written with phrases in its yield
+   *  (`[! … [read [which [! book]]] …]`): an ordinary phrase whose children hang
+   *  under one triangle instead of on branches. isTriangle stays false. */
+  roof?: boolean
   /** Movement-arrow marker (`~tag`). Two nodes sharing the same tag get connected
    *  by an auto-generated arrow -- see core/movement.ts. */
   arrowTag?: string

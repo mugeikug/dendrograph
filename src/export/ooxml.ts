@@ -10,6 +10,7 @@ import { labelLine, type PlacedLabel } from '../render/lineLabel'
 import {
   nodeGeometry,
   triangleGeometry,
+  roofGeometry,
   treeBranches,
   resolveConnectorRoute,
   routeCommands,
@@ -538,6 +539,30 @@ export function buildTreeShapes(
           y: emuY(baseY),
           w: emuSize(n.width),
           h: emuSize(layoutOptions.fontSize * 1.5),
+        })
+      }
+    }
+
+    if (n.node.roof) {
+      const { widthPt, lineType } = branchStyleOf(n.node, 0, layoutOptions.branchWidthPt)
+      if (lineType !== 'none') {
+        // The apex where Word's branches start (see the triangle above); the apex need
+        // not be over the middle of the base, so it is a polygon, not Word's triangle.
+        const { apex, left, right } = roofGeometry(n, adjustments, layoutOptions, scaleX, scaleY, edgeStartY)
+        const pts = [apex, left, right].map((p) => ({ x: emuX(p.x), y: emuY(p.y) }))
+        const x = Math.min(...pts.map((p) => p.x))
+        const y = Math.min(...pts.map((p) => p.y))
+        shapes.push({
+          kind: 'area',
+          id: nextId++,
+          name: 'Triangle',
+          geom: 'polygon',
+          x,
+          y,
+          w: Math.max(1, Math.max(...pts.map((p) => p.x)) - x),
+          h: Math.max(1, Math.max(...pts.map((p) => p.y)) - y),
+          points: pts,
+          line: { widthEmu: strokeEmu(widthPt), lineType, color: '000000' },
         })
       }
     }

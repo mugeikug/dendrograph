@@ -54,6 +54,13 @@ function nodeToForest(node: TreeNode, indent: string, options = ''): string {
   if (node.children.length === 0) {
     return `${indent}[${label}]`
   }
+  if (node.roof) {
+    // A triangle from this node over its children, which hang without edges.
+    const outline = edgeOptions(node, 0)
+    const roof = outline === ', no edge' ? '' : `, tikz={\\draw${outline.startsWith(', edge={') ? `[${outline.slice(8, -1)}]` : ''} (.south) -- (!1.north west) -- (!l.north east) -- cycle;}`
+    const children = node.children.map((c) => nodeToForest(c, `${indent}  `, ', no edge')).join('\n')
+    return `${indent}[${label}${roof}\n${children}\n${indent}]`
+  }
   const children = node.children.map((c, i) => nodeToForest(c, `${indent}  `, edgeOptions(node, i))).join('\n')
   return `${indent}[${label}\n${children}\n${indent}]`
 }

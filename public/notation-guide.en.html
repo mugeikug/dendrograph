@@ -403,6 +403,12 @@
         <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>A triangle below NP, with “the very old man” under it.</div>
       </div>
+      <p class="desc" style="margin-top:20px;">Write <code>[...]</code> inside a triangle to draw that phrase under it: the words and phrases stand in a row under the triangle, and a phrase can hold further triangles and <code>~name</code>. To write <code>[</code> or <code>]</code> as a character in a triangle, use <code>\[</code> and <code>\]</code> (inside <code>{ }</code>, as in <code>_{[q]}</code>, they can be written as they are).</p>
+      <div class="example">
+        <div class="code">[TP [DP she] [T'! will [VP read [DP which [! book]]] tomorrow]]</div>
+        <div class="figure"><img src="guide-figures/triangle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>will, the VP and tomorrow stand in a row under the triangle of T'; the VP goes on with ordinary branches down to which book.</div>
+      </div>
     </section>
 
     <section class="entry" id="script">
@@ -568,7 +574,7 @@
 
     <section class="entry" id="escape">
       <h2>Writing the symbols themselves</h2>
-      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>. <code>@</code> is special only right after <code>]</code>, so you can write it as it is. <code>`</code> is special only right after <code>}</code> or <code>$</code>; to write it there as a character, use <code>\`</code>.</p>
+      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>. <code>@</code> is special only right after <code>]</code>, so you can write it as it is. <code>`</code> is special only right after <code>}</code> or <code>$</code>; to write it there as a character, use <code>\`</code>. For square brackets and braces as characters, write <code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> (<code>which\[q\]</code> gives “which[q]”). This does not apply inside <code>$...$</code>.</p>
     </section>
 
     <section class="entry" id="math">

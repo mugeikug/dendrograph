@@ -21,11 +21,11 @@ export interface BranchStyleDirective {
  *  Whole-tree directives come first and tagged ones are laid over them, part by part;
  *  among equals the later one wins. A single spec covers all of a node's branches, two
  *  or more go to its branches from left to right. A triangle's outline counts as that
- *  node's first branch. */
+ *  node's first branch, as does the triangle over a roof's children. */
 export function applyBranchStyles(tree: TreeNode, directives: BranchStyleDirective[]): void {
   const ordered = [...directives.filter((d) => d.tag === undefined), ...directives.filter((d) => d.tag !== undefined)]
   const visit = (node: TreeNode) => {
-    const count = node.isTriangle ? 1 : node.children.length
+    const count = node.isTriangle || node.roof ? 1 : node.children.length
     const styles: BranchStyleSpec[] = Array.from({ length: count }, () => ({}))
     for (const { specs, tag } of ordered) {
       if (tag !== undefined && tag !== node.branchTag) continue
@@ -46,7 +46,7 @@ export function branchStyleOf(node: TreeNode, index: number, defaultWidthPt: num
 /** A node that only lengthens a branch: it has no label, and of its two or more branches
  *  all but one are `none`. Returns the index of the drawn one, or -1 for other nodes. */
 export function passThroughIndex(node: TreeNode): number {
-  if (node.label.length > 0 || node.isTriangle || node.children.length < 2) return -1
+  if (node.label.length > 0 || node.isTriangle || node.roof || node.children.length < 2) return -1
   const drawn = node.children.flatMap((_, i) => (node.branchStyles?.[i]?.lineType === 'none' ? [] : [i]))
   return drawn.length === 1 ? drawn[0] : -1
 }
@@ -74,6 +74,8 @@ export function branchLines(root: LayoutNode, defaultWidthPt: number, isBend: (p
   }
   /** `covered`: the branch of `n` already drawn as part of the one arriving at it. */
   const visit = (n: LayoutNode, covered: number) => {
+    // A roof's children hang under its triangle, not on branches.
+    if (n.node.roof) return n.children.forEach((child) => visit(child, -1))
     n.children.forEach((child, i) => {
       const { widthPt, lineType } = branchStyleOf(n.node, i, defaultWidthPt)
       const through = lineType === 'none' ? -1 : onward(child, widthPt, lineType)

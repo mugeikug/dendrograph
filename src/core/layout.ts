@@ -232,7 +232,7 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions): SubtreeResult {
  *  longer. Returns null when there is nothing to move. */
 function extendBranches(local: LocalNode, opts: LayoutOptions): LocalNode | null {
   const firstRow = local.node.label.length > 0 ? opts.rowHeight - opts.fontSize - opts.labelGap : opts.rowHeight
-  if (firstRow <= 0 || local.children.length < 2) return null
+  if (firstRow <= 0 || local.children.length < 2 || local.node.roof) return null
   let moved = false
   const extend = (n: LocalNode, rows: number, slope: number): LocalNode => {
     const index = passThroughIndex(n.node)
@@ -286,21 +286,29 @@ function toLayoutNode(
   opts: LayoutOptions,
   rowY: number[],
   nodesByPath: Map<string, LayoutNode>,
+  underRoof = false,
 ): LayoutNode {
   // Every node -- leaf, triangle, or branching -- sits at its own structural depth.
-  // Sisters therefore always share a height, since they share a parent and depth.
+  // Sisters therefore always share a height, since they share a parent and depth. Only
+  // an unlabeled phrase (or triangle) under a roof starts a little lower, so that its
+  // branches do not meet at the roof's base.
+  const y = rowY[depth] + (underRoof && local.node.label.length === 0 && (local.children.length > 0 || local.node.isTriangle) ? ROOF_DROP * opts.fontSize : 0)
   const ln: LayoutNode = {
     node: local.node,
     x: local.localX + offsetX,
-    y: rowY[depth],
+    y,
     width: local.width,
     depth,
-    rowBelow: rowY[depth + 1] - rowY[depth],
-    children: local.children.map((c) => toLayoutNode(c, depth + 1, offsetX, opts, rowY, nodesByPath)),
+    rowBelow: rowY[depth + 1] - y,
+    children: local.children.map((c) => toLayoutNode(c, depth + 1, offsetX, opts, rowY, nodesByPath, local.node.roof === true)),
   }
   nodesByPath.set(local.node.path, ln)
   return ln
 }
+
+/** How far below its row an unlabeled phrase under a roof starts, in font sizes: about
+ *  where the words beside it are written. */
+const ROOF_DROP = 0.6
 
 /** Cumulative Y offset for each depth. Ordinarily identical to `depth * opts.rowHeight`
  *  (and exactly that when no label in the tree contains a math segment -- the loop
