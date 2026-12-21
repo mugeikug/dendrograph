@@ -478,10 +478,12 @@
       <h2>枝に沿う線(上級者向け)</h2>
       <p class="desc">木の後ろに <code>\path[...]{名前1}{名前2}</code> と書くと、名前1の節点から名前2の節点まで、枝に平行な線を引きます(Search の経路など)。一方がもう一方の下にある必要がありますが、間の節点は飛ばして書けます。線は、ラベルのある節点では枝と同じように途切れ、ラベルのない節点では角を作って曲がります。ある節点で終わる線と、同じ節点から始まる線は、自動でつながります。途中で線種を変えたいときは、区間ごとに書きます。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わりと始めの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は none)</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code></strong>: <code>\linestyle</code> と同じです。<code>type=</code> には <code>wavy</code>(波線)も使えます</li>
         <li><strong><code>offset=</code> 枝からの距離</strong>: 既定は <code>4pt</code></li>
         <li><strong><code>side=</code> 側</strong>: <code>above</code>(枝の上側。既定) / <code>below</code>(下側)。縦の枝では above が左、below が右です。<code>left</code> / <code>right</code> も使えます</li>
-        <li><strong><code>from=</code> / <code>to=</code> 印</strong>: 線の始めと終わりの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は none)</li>
-        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code>・<code>label=</code>・<code>labelpos=</code></strong>: <code>\linestyle</code> と同じです。<code>type=</code> には <code>wavy</code>(波線)も使えます</li>
+        <li><strong><code>label=</code>・<code>labelpos=</code></strong>: <code>\linestyle</code> と同じです</li>
+        <li>項目名は <code>\linestyle</code> と同じく、値を見れば分かるものなら省けます。省いたときは上の順に当てはめるので、<code>\path[arrow, 2pt]</code> は終わりに矢印、太さ2ptです(pt の値は、1つ目が太さ、2つ目が距離)</li>
       </ul>
       <div class="example">
         <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
@@ -499,14 +501,15 @@
       <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
         <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(節点から語へ広がる、構成素の輪郭に沿った形) / <code>ellipse</code>(楕円)</li>
-        <li><strong><code>color=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)</li>
-        <li><strong><code>width=</code>・<code>type=</code>・<code>linecolor=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付きます</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付き、そのときは塗りません</li>
         <li><strong><code>padding=</code> 余白</strong>: 構成素との間。既定は <code>3pt</code></li>
+        <li><strong><code>fill=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)。枠線と一緒に塗りたいときにも書きます</li>
+        <li>項目名は、値を見れば分かるものなら省けます。名前を付けずに書いた色は枠線の色になるので、塗りの色は <code>fill=gray!30</code> のように名前を付けて書きます</li>
       </ul>
       <div class="example">
         <div class="code">[S [NP~d the dog] [VP~v chased [NP the cat]]]
 \domain[hull]{d}
-\domain[square, none, 1pt, dashed]{v}</div>
+\domain[square, 1pt, dashed]{v}</div>
         <div class="figure"><img src="guide-figures/domain-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>NP に灰色の影が付き、VP は破線の四角で囲まれます。</div>
       </div>

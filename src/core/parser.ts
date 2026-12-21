@@ -428,31 +428,35 @@ const LINESTYLE_SLOTS: ArgSlot[] = [
   colorSlot,
   ...labelSlots,
 ]
+// The look of the line first, in the order `\linestyle` takes it, then where it runs.
 const PATH_SLOTS: ArgSlot[] = [
-  pointsSlot('offset', '枝からの距離', 'distance from the branches', true),
-  wordSlot('side', '側', 'side', SIDES),
-  wordSlot('from', '始点の印', 'start marker', END_MARKERS),
   wordSlot('to', '終点の印', 'end marker', END_MARKERS),
+  wordSlot('from', '始点の印', 'start marker', END_MARKERS),
   pointsSlot('width', '太さ', 'width'),
   wordSlot('type', '線種', 'line type', PATH_LINE_TYPES),
   colorSlot,
+  pointsSlot('offset', '枝からの距離', 'distance from the branches', true),
+  wordSlot('side', '側', 'side', SIDES),
   ...labelSlots,
 ]
 
+// The outline first, as for the lines (`color` is the outline's, as it is a line's
+// color elsewhere), then the fill, named `fill=` when it is given a color.
 const DOMAIN_SLOTS: ArgSlot[] = [
   wordSlot('shape', '形状', 'shape', ['square', 'hull', 'ellipse'] as const),
+  pointsSlot('width', '枠線の太さ', 'outline width'),
+  wordSlot('type', '枠線の線種', 'outline type', [...LINE_TYPES, 'none'] as const),
+  { ...colorSlot, ja: '枠線の色', en: 'outline color' },
+  pointsSlot('padding', '余白', 'padding', true),
   {
     ...colorSlot,
+    key: 'fill',
     ja: '塗りの色',
     en: 'fill color',
     read: (text) => (text.trim().toLowerCase() === 'none' ? 'none' : parseColor(text)),
     accepts: 'gray や #808080 などの色、または none',
     acceptsEn: 'a color such as gray or #808080, or none',
   },
-  pointsSlot('width', '枠線の太さ', 'outline width'),
-  wordSlot('type', '枠線の線種', 'outline type', [...LINE_TYPES, 'none'] as const),
-  { ...colorSlot, key: 'linecolor', ja: '枠線の色', en: 'outline color' },
-  pointsSlot('padding', '余白', 'padding', true),
 ]
 
 /** A `\linestyle` or `\path` as written: its `[...]` contents (if any) and the names in
@@ -545,11 +549,11 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
     const slots = d.command === 'path' ? PATH_SLOTS : d.command === 'domain' ? DOMAIN_SLOTS : LINESTYLE_SLOTS
     const values = readArgs(d.args, slots, d.command, d.position)
     if (d.command === 'domain') {
-      // An outline is drawn when its width or type is given; a fill, when given or when
+      // An outline is drawn when its width, type or color is given; a fill, when given or when
       // nothing at all is said about the look (then a light gray, as a shading).
       const type = values.get('type') as LineType | 'none' | undefined
-      const hasLine = (values.has('width') || values.has('linecolor') || type !== undefined) && type !== 'none'
-      const fill = values.get('color') as string | undefined
+      const hasLine = (values.has('width') || values.has('color') || type !== undefined) && type !== 'none'
+      const fill = values.get('fill') as string | undefined
       const domain: DomainSpec = {
         path: single(d, d.names[0]).path,
         shape: (values.get('shape') as DomainSpec['shape'] | undefined) ?? 'square',
@@ -560,7 +564,7 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
         domain.line = {
           widthPt: (values.get('width') as number | undefined) ?? 1,
           lineType: (type as LineType | undefined) ?? 'solid',
-          color: (values.get('linecolor') as string | undefined) ?? '000000',
+          color: (values.get('color') as string | undefined) ?? '000000',
         }
       }
       tree.domains = [...(tree.domains ?? []), domain]

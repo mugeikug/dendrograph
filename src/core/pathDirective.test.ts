@@ -12,9 +12,11 @@ describe('\\path', () => {
     ])
   })
 
-  it('reads values without names in order: offset, side, from, to, width, type, color', () => {
-    const { tree } = parseDocument('[A~a [B~b b]]\n\\path[3pt,, none, arrow, 2pt, wavy, red, below]{a}{b}')
-    expect(tree.paths?.[0]).toMatchObject({ offsetPt: 3, side: 'below', headFrom: 'none', headTo: 'arrow', widthPt: 2, lineType: 'wavy', color: 'ff0000' })
+  it('reads values without names in order: to, from, width, type, color, offset, side', () => {
+    const { tree } = parseDocument('[A~a [B~b b]]\n\\path[arrow,, circle, 2pt, wavy, red, 3pt, below]{a}{b}')
+    expect(tree.paths?.[0]).toMatchObject({ headTo: 'arrow', headFrom: 'circle', widthPt: 2, lineType: 'wavy', color: 'ff0000', offsetPt: 3, side: 'below' })
+    // So a single marker goes to the end, and a single length is the width, as for \linestyle.
+    expect(parseDocument('[A~a [B~b b]]\n\\path[arrow, 2pt]{a}{b}').tree.paths?.[0]).toMatchObject({ headTo: 'arrow', headFrom: 'none', widthPt: 2, offsetPt: 4 })
   })
 
   it('may go up as well as down, and needs no [...]', () => {
@@ -121,10 +123,15 @@ describe('\\domain', () => {
   })
 
   it('draws only an outline when one is asked for, and reads values in order', () => {
-    const { tree } = parseDocument('[CP [DP~d the man] [C\' C TP]]\n\\domain[hull, none, 1pt, dashed]{d}')
+    const { tree } = parseDocument('[CP [DP~d the man] [C\' C TP]]\n\\domain[hull, 1pt, dashed]{d}')
     expect(tree.domains?.[0]).toEqual({ path: '0-0', shape: 'hull', paddingPt: 3, line: { widthPt: 1, lineType: 'dashed', color: '000000' } })
-    const both = parseDocument('[CP [DP~d the man] [C\' C TP]]\n\\domain[ellipse, yellow, linecolor=red, padding=5pt]{d}').tree.domains?.[0]
+    const both = parseDocument('[CP [DP~d the man] [C\' C TP]]\n\\domain[ellipse, red, fill=yellow, padding=5pt]{d}').tree.domains?.[0]
     expect(both).toEqual({ path: '0-0', shape: 'ellipse', paddingPt: 5, fill: 'ffff00', line: { widthPt: 1, lineType: 'solid', color: 'ff0000' } })
+  })
+
+  it('reads a color without a name as the outline\'s', () => {
+    const { tree } = parseDocument('[CP [DP~d the man] [C\' C TP]]\n\\domain[hull, red]{d}')
+    expect(tree.domains?.[0]).toEqual({ path: '0-0', shape: 'hull', paddingPt: 3, line: { widthPt: 1, lineType: 'solid', color: 'ff0000' } })
   })
 
   it('takes one name only', () => {
