@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "dendrograph"
-version = "1.1.3"
+version = "1.1.4"
 dependencies = [
  "clipboard-win",
  "log",

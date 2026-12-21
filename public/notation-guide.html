@@ -367,6 +367,7 @@
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]</div>
         <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>S の下に NP(the, dog の親)と VP(runs の親)が並ぶ木になります。</div>
       </div>
     </section>
@@ -376,6 +377,7 @@
       <p class="desc"><code>[</code> の直後にスペースを入れると、そのノードにはラベルを付けず、続く単語すべてを子として扱います。</p>
       <div class="example">
         <div class="code">[ a b]</div>
+        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>ラベルなしのノードの下に、a と b が並びます。</div>
       </div>
@@ -387,6 +389,7 @@
       <div class="example">
         <div class="code">[NP {the very old man}]</div>
         <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>NP の下に、"the very old man" という1つの葉ができます。</div>
       </div>
     </section>
@@ -396,6 +399,7 @@
       <p class="desc">ラベルの直後に <code>!</code>(または <code>△</code> / <code>▲</code>)を付けると、内部構造を省略した三角形で描画されます。三角形の中身(yield)は、続けて書いた単語列がそのまま使われます。</p>
       <div class="example">
         <div class="code">[NP! the very old man]</div>
+        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>NP から三角形が下に伸び、その下に "the very old man" と表示されます。</div>
       </div>
@@ -407,6 +411,7 @@
       <div class="example">
         <div class="code">[NP_{1} [D the] [N man]]      [what^*]</div>
         <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>NP<sub>1</sub>、what<sup>*</sup> のように表示されます。</div>
       </div>
     </section>
@@ -416,6 +421,7 @@
       <p class="desc"><code>\it{...}</code> でイタリック体、<code>\bf{...}</code> でボールド体になります。<code>$</code>で囲む必要はなく、通常のラベルの中にそのまま書けます(上付き・下付きとの組み合わせには対応していません)。</p>
       <div class="example">
         <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
+        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span><i>John</i>、<b>loves</b> のように表示されます。</div>
       </div>
@@ -428,6 +434,7 @@
         <div class="code">[CP [NP!~1 which girl] [C' does [IP John~2 [I' I [\it{v}P t~1 [\it{v}P t~2 [\it{v}' love [VP V t~1]]]]]]]]
 \linestyle[curve, arrow, none, 1pt, dashed]{2}
 \treesize[67%]</div>
+        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>which girl(タグ 1)は、VP 内の t から <i>v</i>P 指定部の t を経て移動するので、矢印が2本つながります。John(タグ 2)の矢印は、<code>\linestyle</code> で破線にしています(<a href="#linestyle">矢印・連結線のスタイル</a>を参照)。矢印はプレビュー上でドラッグして曲がり方を調整できます。</div>
       </div>
@@ -446,6 +453,7 @@
         <div class="code">[TP [T T~2] [vP [DP John~2] [v' v [VP loves Mary]]]]
 \linestyle[square, none, none, 1pt, solid]{2}</div>
         <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>TとDPの間に、矢印のない直角の連結線が引かれます。連結線の折れ曲がり位置はドラッグで調整できます。</div>
       </div>
     </section>
@@ -456,6 +464,7 @@
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]
 \treesize[75%, 90%]</div>
+        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>縦が75%、横が90%になります。</div>
       </div>
@@ -476,6 +485,7 @@
         <div class="code">[CP [NP! which book] [VP buy t]]@1
 \branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
         <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>CPから下がる枝のうち、左が2ptの破線、右が1.5ptの点線になります。</div>
       </div>
       <p class="desc" style="margin-top:20px;">枝を1段長く伸ばしたいときは、ラベルのない節点を間に挟み、その余分な枝を <code>none</code> で消します。前後の枝の太さと線種が同じなら、1本の真っ直ぐな線になります。</p>
@@ -483,6 +493,7 @@
         <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
 \branchstyle[none][dashed]{1}
 \branchstyle[][dashed]{2}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>CPから下の段のVPまで、1本の破線が伸びます。</div>
       </div>
@@ -505,6 +516,11 @@
           <span class="who">知らない方へ</span>
           この機能は使わなくても、上記の書き方だけで通常の樹形図は問題なく作れます。無理に使う必要はありません。
         </div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S [$\text{NP}\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$ she] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/math-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>NP のラベルに、格(CASE)と人称(PERS)の素性行列が付きます。</div>
       </div>
     </section>
 

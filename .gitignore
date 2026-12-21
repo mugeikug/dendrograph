@@ -39,3 +39,4 @@ vsto/**/.vs/
 *.pfx
 
 dist-tauri
+.claude/settings.local.json
