@@ -56,7 +56,7 @@ function subCommand(p0: Point, c: PathCommand, t0: number, t1: number): PathComm
     const bd = lerp(b, d, t)
     return { op: 'C', c1: a, c2: ab, to: lerp(ab, bd, t) }
   }
-  const tail = (q0: Point, cmd: PathCommand, t: number): PathCommand => {
+  const tail = (cmd: PathCommand, t: number): PathCommand => {
     if (cmd.op === 'L' || cmd.op === 'M') return { op: cmd.op, to: cmd.to }
     if (cmd.op === 'Q') return { op: 'Q', c: lerp(cmd.c, cmd.to, t), to: cmd.to }
     const b = lerp(cmd.c1, cmd.c2, t)
@@ -64,7 +64,7 @@ function subCommand(p0: Point, c: PathCommand, t0: number, t1: number): PathComm
     return { op: 'C', c1: lerp(b, d, t), c2: d, to: cmd.to }
   }
   const first = head(p0, c, t1)
-  return t0 <= 0 ? first : tail(p0, first, t0 / t1)
+  return t0 <= 0 ? first : tail(first, t0 / t1)
 }
 
 /** Every run's commands as points every few px, with the distance along the runs. */

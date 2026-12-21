@@ -60,7 +60,7 @@ export interface PathSpec {
 /** What a connector with no `\linestyle` directive for its tag looks like: today's
  *  movement-arrow default (a curve, arrowhead pointing at the antecedent, solid line
  *  matching the tree's own branch width). */
-export const DEFAULT_LINE_STYLE: Omit<LineStyleSpec, 'widthPt'> = {
+export const DEFAULT_LINE_STYLE: Required<Pick<LineStyleSpec, 'shape' | 'headTo' | 'headFrom' | 'lineType'>> = {
   shape: 'curve',
   headTo: 'arrow',
   headFrom: 'none',
