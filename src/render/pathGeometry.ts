@@ -1,0 +1,237 @@
+import { defaultLayoutOptions, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { ptToPx, type EndMarker, type PathSpec } from '../core/lineStyle'
+import { branchStartY, resolvePos, type Adjustments, type Point } from './geometry'
+
+/** One piece of a drawn line: move to, straight line to, quadratic curve to (the
+ *  control point, then the end) or cubic curve to. The same pieces make the SVG path and
+ *  the Word shape. */
+export type PathCommand =
+  | { op: 'M'; to: Point }
+  | { op: 'L'; to: Point }
+  | { op: 'Q'; c: Point; to: Point }
+  | { op: 'C'; c1: Point; c2: Point; to: Point }
+
+/** Every point a command names, control points included. */
+export function commandPoints(c: PathCommand): Point[] {
+  return c.op === 'Q' ? [c.c, c.to] : c.op === 'C' ? [c.c1, c.c2, c.to] : [c.to]
+}
+
+/** A `\path` ready to draw. The line is cut where it passes a node's label, so it comes
+ *  in `runs`: the start marker goes on the first run's start, the end marker on the last
+ *  run's end. */
+export interface PathDrawing {
+  spec: PathSpec
+  /** Each run's corner points, in drawing order (from `spec.fromPath` to `spec.toPath`). */
+  runs: Point[][]
+  widthPx: number
+}
+
+/** Where the branches down from a node start, given the node and its resolved top y. */
+export type BranchStart = (n: LayoutNode, topY: number) => number
+
+interface Line {
+  p: Point
+  v: Point
+}
+
+function intersect(a: Line, b: Line): Point | undefined {
+  const det = a.v.x * b.v.y - a.v.y * b.v.x
+  if (Math.abs(det) < 1e-9) return undefined
+  const t = ((b.p.x - a.p.x) * b.v.y - (b.p.y - a.p.y) * b.v.x) / det
+  return { x: a.p.x + t * a.v.x, y: a.p.y + t * a.v.y }
+}
+
+/** The point of `line` at height `y` (the line is never level: it follows a branch). */
+function atY(line: Line, y: number): Point {
+  if (Math.abs(line.v.y) < 1e-9) return { x: line.p.x, y }
+  const t = (y - line.p.y) / line.v.y
+  return { x: line.p.x + t * line.v.x, y }
+}
+
+/** The unit vector square to `v` on the chosen side. */
+function sideNormal(v: Point, side: PathSpec['side']): Point {
+  const len = Math.hypot(v.x, v.y) || 1
+  const n1 = { x: v.y / len, y: -v.x / len }
+  const n2 = { x: -n1.x, y: -n1.y }
+  const pick = (primary: 'x' | 'y', sign: number, fallback: 'x' | 'y', fallbackSign: number) => {
+    const n = Math.abs(n1[primary]) > 1e-6 ? n1 : null
+    if (n) return Math.sign(n1[primary]) === sign ? n1 : n2
+    return Math.sign(n1[fallback]) === fallbackSign ? n1 : n2
+  }
+  switch (side) {
+    case 'above':
+      return pick('y', -1, 'x', -1)
+    case 'below':
+      return pick('y', 1, 'x', 1)
+    case 'left':
+      return pick('x', -1, 'y', -1)
+    case 'right':
+      return pick('x', 1, 'y', 1)
+  }
+}
+
+/** The ends of a piece where it may be joined to another piece: the node, the line
+ *  running into it, and the point to replace. */
+interface JoinEnd {
+  node: LayoutNode
+  line: Line
+  run: Point[]
+  index: number
+}
+
+/** Every `\path` of the tree (see `TreeNode.paths`), as drawn: lines alongside the
+ *  branches, `offset` away from them on the chosen side, joined at a corner where they
+ *  pass a node with no label and cut at a labelled one (stopping at the top of its label
+ *  and starting again below it, as the branches do). Two pieces ending at the same
+ *  unlabelled node are joined there too, so a line can change its look part way, as in
+ *  a search path that turns dashed for its last stretch. */
+export function pathDrawings(
+  layout: LayoutResult,
+  options: Partial<LayoutOptions> = {},
+  adjustments: Adjustments = {},
+  scaleX = 1,
+  scaleY = 1,
+  branchStart?: BranchStart,
+): PathDrawing[] {
+  const opts = { ...defaultLayoutOptions, ...options }
+  const specs = layout.root.node.paths ?? []
+  if (specs.length === 0) return []
+  const pos = (n: LayoutNode) => resolvePos(n, adjustments, scaleX, scaleY)
+  const start = (n: LayoutNode) => (branchStart ?? ((m, y) => branchStartY(m, y, opts)))(n, pos(n).y)
+  const labelled = (n: LayoutNode) => n.node.label.length > 0
+  const joinEnds = new Map<LayoutNode, JoinEnd[]>()
+  const addJoinEnd = (end: JoinEnd) => joinEnds.set(end.node, [...(joinEnds.get(end.node) ?? []), end])
+
+  const drawings = specs.map((spec): PathDrawing => {
+    const down = spec.toPath.startsWith(`${spec.fromPath}-`)
+    const topPath = down ? spec.fromPath : spec.toPath
+    const bottomPath = down ? spec.toPath : spec.fromPath
+    // The nodes from the top one down to the bottom one.
+    const chain: LayoutNode[] = []
+    for (let p = topPath; ; ) {
+      const n = layout.nodesByPath.get(p)
+      if (!n) break
+      chain.push(n)
+      if (p === bottomPath) break
+      const next = bottomPath.slice(p.length + 1).split('-')[0]
+      p = `${p}-${next}`
+    }
+    const d = ptToPx(spec.offsetPt)
+    const lines: Line[] = []
+    for (let k = 0; k + 1 < chain.length; k++) {
+      const a = { x: pos(chain[k]).x, y: start(chain[k]) }
+      const b = pos(chain[k + 1])
+      const v = { x: b.x - a.x, y: b.y - a.y }
+      const n = sideNormal(v, spec.side)
+      lines.push({ p: { x: a.x + n.x * d, y: a.y + n.y * d }, v })
+    }
+    const runs: Point[][] = []
+    if (lines.length === 0) return { spec, runs, widthPx: ptToPx(spec.widthPt ?? opts.branchWidthPt) }
+    let run: Point[] = [atY(lines[0], start(chain[0]))]
+    const miterLimit = Math.max(6 * d, d + 12)
+    for (let k = 1; k < chain.length - 1; k++) {
+      const node = chain[k]
+      const top = pos(node).y
+      if (labelled(node)) {
+        run.push(atY(lines[k - 1], top))
+        runs.push(run)
+        run = [atY(lines[k], start(node))]
+        continue
+      }
+      const x = intersect(lines[k - 1], lines[k])
+      if (x && Math.hypot(x.x - pos(node).x, x.y - top) <= miterLimit) run.push(x)
+      else {
+        // Running straight on (or turning too sharply for a neat corner).
+        const p = atY(lines[k - 1], top)
+        const q = atY(lines[k], top)
+        run.push(p)
+        if (Math.hypot(q.x - p.x, q.y - p.y) > 1e-6) run.push(q)
+      }
+    }
+    run.push(atY(lines[lines.length - 1], pos(chain[chain.length - 1]).y))
+    runs.push(run)
+    // The two ends, for joining to other pieces.
+    const first = runs[0]
+    const last = runs[runs.length - 1]
+    addJoinEnd({ node: chain[0], line: lines[0], run: first, index: 0 })
+    addJoinEnd({ node: chain[chain.length - 1], line: lines[lines.length - 1], run: last, index: last.length - 1 })
+    return { spec, runs, widthPx: ptToPx(spec.widthPt ?? opts.branchWidthPt) }
+  })
+
+  // Pieces meeting at an unlabelled node join at the corner their lines make there.
+  for (const [node, ends] of joinEnds) {
+    if (ends.length !== 2 || labelled(node)) continue
+    const [e1, e2] = ends
+    const x = intersect(e1.line, e2.line)
+    const d = Math.max(...drawings.filter((g) => g.runs.includes(e1.run) || g.runs.includes(e2.run)).map((g) => ptToPx(g.spec.offsetPt)))
+    if (!x || Math.hypot(x.x - pos(node).x, x.y - pos(node).y) > Math.max(6 * d, d + 12)) continue
+    e1.run[e1.index] = x
+    e2.run[e2.index] = x
+  }
+
+  // Each line is drawn from its own start (`fromPath`) to its end.
+  for (const g of drawings) {
+    if (!g.spec.toPath.startsWith(`${g.spec.fromPath}-`)) g.runs = g.runs.reverse().map((r) => [...r].reverse())
+    // Stop short of the label by as much as a marker reaches past the line's end.
+    const first = g.runs[0]
+    const last = g.runs[g.runs.length - 1]
+    if (first) pullBack(first, 0, 1, markerReach(g.spec.headFrom, g.widthPx))
+    if (last) pullBack(last, last.length - 1, -1, markerReach(g.spec.headTo, g.widthPx))
+  }
+  return drawings
+}
+
+/** How far past a line's end its marker reaches (see the markers in TreeCanvas: an
+ *  arrowhead's tip is 1.4 line widths past the end, a circle or square is centered on
+ *  it), plus 1px of air. */
+export function markerReach(kind: EndMarker, widthPx: number): number {
+  if (kind === 'none') return 0
+  return (kind === 'arrow' ? 1.4 : 1.75) * widthPx + 1
+}
+
+/** Moves the end `run[i]` back along the line towards `run[i + step]` by `by`. */
+function pullBack(run: Point[], i: number, step: 1 | -1, by: number) {
+  const p = run[i]
+  const q = run[i + step]
+  if (!q || by <= 0) return
+  const len = Math.hypot(q.x - p.x, q.y - p.y)
+  if (len <= by * 2) return
+  run[i] = { x: p.x + ((q.x - p.x) * by) / len, y: p.y + ((q.y - p.y) * by) / len }
+}
+
+/** The commands drawing one run: straight lines, or for a wavy line a wave of quadratic
+ *  curves along each straight stretch. A wave keeps a short straight piece at both ends
+ *  so that a marker there points along the line. */
+export function runCommands(run: Point[], wavy: boolean, widthPx: number): PathCommand[] {
+  const commands: PathCommand[] = [{ op: 'M', to: run[0] }]
+  if (!wavy) {
+    for (const p of run.slice(1)) commands.push({ op: 'L', to: p })
+    return commands
+  }
+  const amplitude = Math.max(1.5, widthPx * 1.2)
+  const halfWave = Math.max(3, widthPx * 2 + 2)
+  for (let i = 1; i < run.length; i++) {
+    const a = run[i - 1]
+    const b = run[i]
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    const ux = (b.x - a.x) / (len || 1)
+    const uy = (b.y - a.y) / (len || 1)
+    const stub = Math.min(halfWave / 2, len / 4)
+    const at = (s: number, h: number): Point => ({ x: a.x + ux * s - uy * h, y: a.y + uy * s + ux * h })
+    const count = Math.max(1, Math.round((len - 2 * stub) / halfWave))
+    const step = (len - 2 * stub) / count
+    commands.push({ op: 'L', to: at(stub, 0) })
+    for (let k = 0; k < count; k++) {
+      const s0 = stub + k * step
+      // A quadratic curve's middle reaches half its control point's height.
+      commands.push({ op: 'Q', c: at(s0 + step / 2, (k % 2 === 0 ? 2 : -2) * amplitude), to: at(s0 + step, 0) })
+    }
+    commands.push({ op: 'L', to: b })
+  }
+  return commands
+}
+
+/** SVG path data for commands. */
+export function commandsPathData(commands: PathCommand[]): string {
+  return commands.map((c) => `${c.op} ${commandPoints(c).map((p) => `${p.x},${p.y}`).join(' ')}`).join(' ')
+}

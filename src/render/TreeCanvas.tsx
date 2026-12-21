@@ -5,7 +5,10 @@ import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOp
 import { renderMathToSvg } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { branchStyleOf } from '../core/branchStyle'
-import { dashArray, ptToPx, resolveLineStyle, type LineStyleSpec, type LineType } from '../core/lineStyle'
+import { dashArray, ptToPx, resolveLineStyle, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
+import { commandsPathData, pathDrawings, runCommands } from './pathGeometry'
+import { domainDrawings } from './domainGeometry'
+import { labelLine } from './lineLabel'
 import {
   nodeGeometry,
   triangleGeometry,
@@ -17,7 +20,8 @@ import {
   connectorEnds,
   arrowEndKey,
   resolvePos,
-  curvePathData,
+  routeCommands,
+  routeLabelPoint,
   figureExtent,
   type Adjustments,
   type ArrowAdjustments,
@@ -317,6 +321,123 @@ function TreeNodeSvg({
   )
 }
 
+/** The id of the SVG marker drawing `kind` in `color` (see `MarkerDefs`). */
+function markerId(kind: EndMarker, color: string): string {
+  return `dendrograph-${kind}-${color}`
+}
+
+function markerUrl(kind: EndMarker, color: string): string | undefined {
+  return kind === 'none' ? undefined : `url(#${markerId(kind, color)})`
+}
+
+/** The end markers the figure uses, each in each color it is drawn in. Sized by the
+ *  line's width (SVG's default marker units), so a thick line gets a big arrowhead. */
+function MarkerDefs({ markers }: { markers: { kind: EndMarker; color: string }[] }) {
+  const seen = new Set<string>()
+  const unique = markers.filter((m) => m.kind !== 'none' && !seen.has(markerId(m.kind, m.color)) && seen.add(markerId(m.kind, m.color)))
+  if (unique.length === 0) return null
+  return (
+    <defs>
+      {unique.map(({ kind, color }) => {
+        const fill = `#${color}`
+        if (kind === 'arrow') {
+          return (
+            <marker key={markerId(kind, color)} id={markerId(kind, color)} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill={fill} />
+            </marker>
+          )
+        }
+        return (
+          <marker key={markerId(kind, color)} id={markerId(kind, color)} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse">
+            {kind === 'circle' ? <circle cx="5" cy="5" r="5" fill={fill} /> : <rect x="0" y="0" width="10" height="10" fill={fill} />}
+          </marker>
+        )
+      })}
+    </defs>
+  )
+}
+
+/** The `\domain` shapes (see `domainDrawings`), drawn behind everything else. */
+function DomainsLayer({
+  layout,
+  options,
+  adjustments,
+  scaleX,
+  scaleY,
+}: {
+  layout: LayoutResult
+  options: LayoutOptions
+  adjustments: Adjustments
+  scaleX: number
+  scaleY: number
+}) {
+  const drawings = domainDrawings(layout, options, adjustments, scaleX, scaleY)
+  if (drawings.length === 0) return null
+  return (
+    <g>
+      {drawings.map((d, i) => {
+        const { fill, line } = d.spec
+        const look = {
+          fill: fill ? `#${fill}` : 'none',
+          ...(line ? strokeProps(line.widthPt, line.lineType) : {}),
+          ...(line ? { stroke: `#${line.color}` } : {}),
+        }
+        if (d.kind === 'polygon') return <polygon key={i} points={d.points.map((p) => `${p.x},${p.y}`).join(' ')} strokeLinejoin="round" {...look} />
+        if (d.kind === 'rect') return <rect key={i} x={d.box.x} y={d.box.y} width={d.box.w} height={d.box.h} {...look} />
+        return <ellipse key={i} cx={d.box.x + d.box.w / 2} cy={d.box.y + d.box.h / 2} rx={d.box.w / 2} ry={d.box.h / 2} {...look} />
+      })}
+    </g>
+  )
+}
+
+/** The `\path` lines (see `pathDrawings`), drawn under the labels. */
+function PathsLayer({
+  layout,
+  options,
+  adjustments,
+  scaleX,
+  scaleY,
+}: {
+  layout: LayoutResult
+  options: LayoutOptions
+  adjustments: Adjustments
+  scaleX: number
+  scaleY: number
+}) {
+  const drawings = pathDrawings(layout, options, adjustments, scaleX, scaleY)
+  if (drawings.length === 0) return null
+  return (
+    <g>
+      {drawings.map(({ spec, runs, widthPx }, i) => {
+        const lined = labelLine(
+          runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
+          spec.label,
+          options,
+        )
+        return (
+          <g key={i}>
+            {lined.runs.map((run, j) => (
+              <path
+                key={j}
+                d={commandsPathData(run)}
+                fill="none"
+                stroke={`#${spec.color}`}
+                strokeWidth={widthPx}
+                strokeDasharray={dashArray(spec.lineType, widthPx)}
+                strokeLinecap={spec.lineType === 'dotted' ? 'round' : undefined}
+                strokeLinejoin="round"
+                markerStart={j === 0 ? markerUrl(spec.headFrom, spec.color) : undefined}
+                markerEnd={j === lined.runs.length - 1 ? markerUrl(spec.headTo, spec.color) : undefined}
+              />
+            ))}
+            {lined.label && <LabelText segments={lined.label.segments} x={lined.label.center.x} y={lined.label.baselineY} fontSize={options.fontSize} opts={options} />}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
 function ConnectorPath({
   connector,
   layout,
@@ -378,24 +499,26 @@ function ConnectorPath({
   })
   // A "square" connector is a 3-segment コ-shaped staple: down from `from` to the bus
   // row (`bend.y`), across to `to`'s x, then up/down to `to` -- only `bend.y` (not
-  // bend.x) is used, since the two corners sit at from.x/to.x, not at the handle.
-  const d =
-    route.shape === 'square'
-      ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`
-      : curvePathData(from, to, route.curve)
+  // bend.x) is used, since the two corners sit at from.x/to.x, not at the handle. A
+  // label written `on` the line cuts it in two.
+  const lined = labelLine([routeCommands(from, to, route)], resolved.label, options, routeLabelPoint(from, to, route))
 
   return (
     <g>
-      <path
-        d={d}
-        fill="none"
-        stroke="black"
-        strokeWidth={resolved.widthPx}
-        strokeDasharray={dashArray(resolved.lineType, resolved.widthPx)}
-        strokeLinecap={resolved.lineType === 'dotted' ? 'round' : undefined}
-        markerStart={resolved.headFrom === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
-        markerEnd={resolved.headTo === 'arrow' ? 'url(#dendrograph-arrowhead)' : undefined}
-      />
+      {lined.runs.map((run, j) => (
+        <path
+          key={j}
+          d={commandsPathData(run)}
+          fill="none"
+          stroke={`#${resolved.color}`}
+          strokeWidth={resolved.widthPx}
+          strokeDasharray={dashArray(resolved.lineType, resolved.widthPx)}
+          strokeLinecap={resolved.lineType === 'dotted' ? 'round' : undefined}
+          markerStart={j === 0 ? markerUrl(resolved.headFrom, resolved.color) : undefined}
+          markerEnd={j === lined.runs.length - 1 ? markerUrl(resolved.headTo, resolved.color) : undefined}
+        />
+      ))}
+      {lined.label && <LabelText segments={lined.label.segments} x={lined.label.center.x} y={lined.label.baselineY} fontSize={options.fontSize} opts={options} />}
       <circle cx={route.handle.x} cy={route.handle.y} r={5} fill="white" stroke="#888" strokeWidth={1} {...handleProps(route.handleKey)} />
       {(['from', 'to'] as const).map((which) => {
         const p = which === 'from' ? from : to
@@ -444,19 +567,6 @@ function ConnectorsLayer({
   if (connectors.length === 0) return null
   return (
     <g>
-      <defs>
-        <marker
-          id="dendrograph-arrowhead"
-          viewBox="0 0 10 10"
-          refX="8"
-          refY="5"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto-start-reverse"
-        >
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="black" />
-        </marker>
-      </defs>
       {connectors.map((connector) => (
         <ConnectorPath
           key={connector.id}
@@ -523,7 +633,17 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
       xmlns="http://www.w3.org/2000/svg"
       style={{ background: 'white' }}
     >
+      <MarkerDefs
+        markers={[
+          ...connectors.flatMap((c) => {
+            const r = resolveLineStyle(c.tag, lineStyles, options.branchWidthPt)
+            return [{ kind: r.headTo, color: r.color }, { kind: r.headFrom, color: r.color }]
+          }),
+          ...(layout.root.node.paths ?? []).flatMap((p) => [{ kind: p.headTo, color: p.color }, { kind: p.headFrom, color: p.color }]),
+        ]}
+      />
       <g transform={`translate(${originX}, ${originY})`}>
+        <DomainsLayer layout={layout} options={options} adjustments={adjustments} scaleX={scaleX} scaleY={scaleY} />
         {/* All branches first, so that every node can be grabbed on top of them. */}
         {treeBranches(layout, adjustments, options).map(({ from, to, widthPt, lineType }) => {
           const start = resolvePos(from, adjustments, scaleX, scaleY)
@@ -539,6 +659,7 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
             />
           )
         })}
+        <PathsLayer layout={layout} options={options} adjustments={adjustments} scaleX={scaleX} scaleY={scaleY} />
         <TreeNodeSvg
           n={layout.root}
           opts={options}

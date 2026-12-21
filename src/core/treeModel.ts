@@ -1,4 +1,5 @@
 import type { BranchStyleSpec } from './branchStyle'
+import type { DomainSpec, PathSpec } from './lineStyle'
 
 export type ScriptStyle = 'normal' | 'sub' | 'sup' | 'math' | 'italic' | 'bold'
 
@@ -9,6 +10,8 @@ export interface LabelSegment {
   /** Only meaningful for `script: 'math'`: `$$...$$` (display, centered/larger) vs
    *  `$...$` (inline). */
   display?: boolean
+  /** The name written after it (`which_{[q]}\`q1`), so a line can start or end here. */
+  anchor?: string
 }
 
 export interface TreeNode {
@@ -29,6 +32,13 @@ export interface TreeNode {
    *  child, or a single one for a triangle's outline. Absent when it says nothing. Read
    *  it with `branchStyleOf`. */
   branchStyles?: BranchStyleSpec[]
+  /** Only on the root: the lines written `\linestyle[...]{a}{b}`, from the node named
+   *  `~a` to the one named `~b`. Their style is under `key` in the styles map. */
+  links?: { fromPath: string; toPath: string; key: string; fromAnchor?: string; toAnchor?: string }[]
+  /** Only on the root: the lines written `\path[...]{a}{b}`. */
+  paths?: PathSpec[]
+  /** Only on the root: the shapes written `\domain[...]{a}`. */
+  domains?: DomainSpec[]
 }
 
 export function isTerminal(node: TreeNode): boolean {

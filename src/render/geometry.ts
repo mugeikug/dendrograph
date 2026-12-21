@@ -1,7 +1,11 @@
 import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { resolveLineStyle, type ConnectorShape, type LineStyleSpec, type ResolvedLineStyle } from '../core/lineStyle'
+import { ptToPx, resolveLineStyle, type ConnectorShape, type LineStyleSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
+import type { LabelSegment } from '../core/treeModel'
+import { pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { labelExtentPoints, labelLine } from './lineLabel'
+import { domainDrawings, domainExtentPoints } from './domainGeometry'
 
 export interface NodeAdjustment {
   dx: number
@@ -366,6 +370,52 @@ export function arrowAnchor(
   return gap(PHRASE_ANCHOR_LINES, Math.max(...terminals.filter((t) => distance(t) === nearest).map((t) => t.bottom)))
 }
 
+/** Where each segment of a line of text sits, as drawn: its left edge and width, from the
+ *  text's own left edge. Sub- and superscripts are drawn smaller than they are measured
+ *  for layout, and a label without math is centered on what is drawn (see `LabelText`
+ *  in TreeCanvas), so they are measured small here; a label with math is laid out with
+ *  the layout's own widths. */
+export function segmentSpans(segments: LabelSegment[], opts: LayoutOptions): { left: number; width: number }[] {
+  const hasMath = segments.some((s) => s.script === 'math')
+  let left = 0
+  return segments.map((seg) => {
+    const small = !hasMath && (seg.script === 'sub' || seg.script === 'sup')
+    const width = small ? opts.measureText(seg.text, opts.fontSize * 0.68) : measureSegmentWidth(seg, opts)
+    const span = { left, width }
+    left += width
+    return span
+  })
+}
+
+/** Where a line attaches to a named part of a node's text (written which_{[q]} with `q after it): under the
+ *  middle of that part, as far below it as under a plain word (`LEAF_ANCHOR_GAP`), a
+ *  subscript's lower line counted. Undefined if the node has no part of that name. */
+export function fragmentAnchor(
+  path: string,
+  name: string,
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  scaleX = 1,
+  scaleY = 1,
+): Point | undefined {
+  const n = layout.nodesByPath.get(path)
+  if (!n) return undefined
+  const pos = resolvePos(n, adjustments, scaleX, scaleY)
+  const inLabel = n.node.label.findIndex((s) => s.anchor === name)
+  const segments = inLabel >= 0 ? n.node.label : (n.node.triangleYield ?? [])
+  const index = inLabel >= 0 ? inLabel : segments.findIndex((s) => s.anchor === name)
+  if (index < 0) return undefined
+  const baseline = inLabel >= 0 ? nodeGeometry(pos.y, opts, true).labelY : triangleGeometry(n, pos.y, opts, scaleY).yieldTextY
+  const spans = segmentSpans(segments, opts)
+  const total = spans.reduce((w, s) => w + s.width, 0)
+  const seg = segments[index]
+  const x = pos.x - total / 2 + spans[index].left + spans[index].width / 2
+  let bottom = baseline + (seg.script === 'sub' ? opts.fontSize * 0.28 : 0)
+  if (seg.script === 'math' && opts.measureMath && inLabel >= 0) bottom = Math.max(bottom, pos.y + measureLabelHeight(n.node, opts))
+  return { x, y: bottom + LEAF_ANCHOR_GAP }
+}
+
 /** Keys in `arrowAdjustments` for a connector's nudges, all in one record so saved files
  *  and the "reset all" action cover them with no format change. Stored in the tree's
  *  pre-scale coordinates, like node adjustments.
@@ -385,7 +435,7 @@ export function supersededArrowKey(key: string): string | undefined {
 /** A connector's actual start and end points: the automatic anchors (`arrowAnchor`),
  *  each shifted by whatever the user dragged that end by. */
 export function connectorEnds(
-  connector: { id: string; fromPath: string; toPath: string },
+  connector: { id: string; fromPath: string; toPath: string; fromAnchor?: string; toAnchor?: string },
   layout: LayoutResult,
   adjustments: Adjustments,
   opts: LayoutOptions,
@@ -394,7 +444,8 @@ export function connectorEnds(
   scaleY = 1,
 ): { from: Point; to: Point } {
   const end = (path: string, which: 'from' | 'to'): Point => {
-    const p = arrowAnchor(path, layout, adjustments, opts, scaleX, scaleY)
+    const anchor = which === 'from' ? connector.fromAnchor : connector.toAnchor
+    const p = (anchor !== undefined && fragmentAnchor(path, anchor, layout, adjustments, opts, scaleX, scaleY)) || arrowAnchor(path, layout, adjustments, opts, scaleX, scaleY)
     const adj = arrowAdjustments[arrowEndKey(connector.id, which)]
     return adj ? { x: p.x + adj.dx * scaleX, y: p.y + adj.dy * scaleY } : p
   }
@@ -569,14 +620,43 @@ export function figureExtent(
   scaleY = 1,
 ): Extent {
   const e: Extent = { minX: 0, minY: 0, maxX: layout.width * scaleX, maxY: layout.height * scaleY }
-  if (connectors.length === 0) return e
-  const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
   // Leave room for an arrowhead or a line sticking out past the outermost point.
   const margin = 6
+  const extend = (p: Point, m: number) => {
+    e.minX = Math.min(e.minX, p.x - m)
+    e.maxX = Math.max(e.maxX, p.x + m)
+    e.minY = Math.min(e.minY, p.y - m)
+    e.maxY = Math.max(e.maxY, p.y + m)
+  }
+  for (const path of pathDrawings(layout, opts, adjustments, scaleX, scaleY)) {
+    const m = margin + path.widthPx * 2
+    const label = labelLine(path.runs.map((r) => runCommands(r, false, path.widthPx)), path.spec.label, opts).label
+    if (label) labelExtentPoints(label).forEach((p) => extend(p, 2))
+    for (const p of path.runs.flat()) {
+      e.minX = Math.min(e.minX, p.x - m)
+      e.maxX = Math.max(e.maxX, p.x + m)
+      e.minY = Math.min(e.minY, p.y - m)
+      e.maxY = Math.max(e.maxY, p.y + m)
+    }
+  }
+  for (const domain of domainDrawings(layout, opts, adjustments, scaleX, scaleY)) {
+    const m = domain.spec.line ? ptToPx(domain.spec.line.widthPt) : 0
+    for (const p of domainExtentPoints(domain)) {
+      e.minX = Math.min(e.minX, p.x - m)
+      e.maxX = Math.max(e.maxX, p.x + m)
+      e.minY = Math.min(e.minY, p.y - m)
+      e.maxY = Math.max(e.maxY, p.y + m)
+    }
+  }
+  if (connectors.length === 0) return e
+  const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
   for (const connector of connectors) {
     const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
     const shape = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape
     const route = resolveConnectorRoute(connector.id, shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+    const lineLabel = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).label
+    const placed = labelLine([routeCommands(from, to, route)], lineLabel, opts, routeLabelPoint(from, to, route)).label
+    if (placed) labelExtentPoints(placed).forEach((p) => extend(p, 2))
     for (const p of routeSamples(from, to, route)) {
       e.minX = Math.min(e.minX, p.x - margin)
       e.maxX = Math.max(e.maxX, p.x + margin)
@@ -601,15 +681,34 @@ function squareSamples(from: Point, to: Point, busY: number): Point[] {
   return pts
 }
 
+/** A connector's line as drawing commands. */
+export function routeCommands(from: Point, to: Point, route: ConnectorRoute): PathCommand[] {
+  if (route.shape === 'square') {
+    return [
+      { op: 'M', to: from },
+      { op: 'L', to: { x: from.x, y: route.bend.y } },
+      { op: 'L', to: { x: to.x, y: route.bend.y } },
+      { op: 'L', to },
+    ]
+  }
+  return [{ op: 'M', to: from }, ...curveSegments(from, to, route.curve).map((g): PathCommand => ({ op: 'C', c1: g.c1, c2: g.c2, to: g.to }))]
+}
+
+/** Where a connector's label goes: the middle of a square connector's level stretch,
+ *  or (undefined) the middle of the line. */
+export function routeLabelPoint(from: Point, to: Point, route: ConnectorRoute): Point | undefined {
+  return route.shape === 'square' ? { x: (from.x + to.x) / 2, y: route.bend.y } : undefined
+}
+
 /** Points along a connector, as drawn. */
 export function routeSamples(from: Point, to: Point, route: ConnectorRoute): Point[] {
   return route.shape === 'square' ? squareSamples(from, to, route.bend.y) : curvePoints(from, to, route.curve)
 }
 
-/** How many points of a connector run through text or across a line. Points right at
- *  the two ends are ignored: the anchors themselves sit next to their own nodes. */
-function collisionCount(samples: Point[], from: Point, to: Point, obstacles: Obstacles): number {
-  const PAD = 2
+/** How many points of a connector run through text or across a line (within `PAD` px).
+ *  Points right at the two ends are ignored: the anchors themselves sit next to their
+ *  own nodes. */
+function collisionCount(samples: Point[], from: Point, to: Point, obstacles: Obstacles, PAD = 2): number {
   const END_ZONE = 8
   let hits = 0
   for (const p of samples) {
@@ -638,6 +737,9 @@ function outside(samples: Point[], obstacles: Obstacles): number {
   return Math.max(0, obstacles.minX - Math.min(...samples.map((p) => p.x)), Math.max(...samples.map((p) => p.x)) - obstacles.maxX)
 }
 
+/** How close a square connector may run to text or lines before it counts as touching. */
+const SQUARE_CLEARANCE = 6
+
 /** A square connector's default bus point, kept off labels and branches where possible:
  *  the bus row is tried at a range of depths, and the one touching the fewest things
  *  wins, ties going to the shallowest. */
@@ -647,7 +749,9 @@ export function clearBusPoint(from: Point, to: Point, obstacles: Obstacles): Poi
   let bestHits = Infinity
   for (const extra of [0, 12, 24, 36, 48, 64, 80, 100, 130, 160, 200]) {
     const bend = { x: base.x, y: base.y + extra }
-    const hits = collisionCount(squareSamples(from, to, bend.y), from, to, obstacles)
+    // A level stretch running close alongside a triangle's base or a word reads as
+    // touching it, so it keeps further off than a curve must.
+    const hits = collisionCount(squareSamples(from, to, bend.y), from, to, obstacles, SQUARE_CLEARANCE)
     if (hits < bestHits) {
       best = bend
       bestHits = hits

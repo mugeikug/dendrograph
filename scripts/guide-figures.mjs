@@ -90,7 +90,8 @@ for (const { name } of examples) writeFileSync(join(FIGURES, `${name}.svg`), `<?
 
 // Put the figures right under each example's notation (replacing any from before).
 for (const guide of GUIDES) {
-  let html = readFileSync(guide, 'utf8').replace(/\n? *<div class="figure">[\s\S]*?<\/div>(?=\n)/g, '')
+  // (Line ends are taken as \n or \r\n alike: a figure left in place would be doubled.)
+  let html = readFileSync(guide, 'utf8').replace(/\r?\n? *<div class="figure">[\s\S]*?<\/div>(?=\r?\n)/g, '')
   html = html.replace(/<section class="entry" id="([^"]+)">([\s\S]*?)<\/section>/g, (section, id, body) => {
     let n = 0
     const withFigures = body.replace(/( *)(<div class="code">([\s\S]*?)<\/div>)/g, (m, indent, codeDiv, code) => {

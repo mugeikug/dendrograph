@@ -3,12 +3,17 @@ import { measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutRes
 import { renderMathToOmml } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
+import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
+import { commandPoints, pathDrawings, runCommands, type PathCommand } from '../render/pathGeometry'
+import { domainDrawings } from '../render/domainGeometry'
+import { labelLine, type PlacedLabel } from '../render/lineLabel'
 import {
   nodeGeometry,
   triangleGeometry,
   treeBranches,
   resolveConnectorRoute,
+  routeCommands,
+  routeLabelPoint,
   connectorObstacles,
   connectorEnds,
   resolvePos,
@@ -90,6 +95,37 @@ export type ShapeSpec =
       headTo: EndMarker
       strokeWidthEmu: number
       lineType: LineType
+      /** 6 hex digits. */
+      color: string
+      /** Square end markers, drawn as filled squares (Word's line ends have no square). */
+      squares: Point[][]
+    }
+  | {
+      kind: 'area'
+      id: number
+      name: string
+      /** A box or an oval in `x`..`h`, or a polygon through `points` (all EMU). */
+      geom: 'rect' | 'ellipse' | 'polygon'
+      x: number
+      y: number
+      w: number
+      h: number
+      points: Point[]
+      fill?: string
+      line?: { widthEmu: number; lineType: LineType; color: string }
+    }
+  | {
+      kind: 'path'
+      id: number
+      name: string
+      /** In EMU. */
+      commands: PathCommand[]
+      headFrom: EndMarker
+      headTo: EndMarker
+      strokeWidthEmu: number
+      lineType: PathLineType
+      color: string
+      squares: Point[][]
     }
 
 export interface TreeShapes {
@@ -100,8 +136,62 @@ export interface TreeShapes {
 }
 
 /** Goes right after the line's fill in `a:ln` (the schema fixes the order). */
-function dashXml(lineType: LineType): string {
-  return lineType === 'solid' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
+function dashXml(lineType: PathLineType): string {
+  return lineType === 'solid' || lineType === 'wavy' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
+}
+
+/** A line end in Word: an arrowhead or a dot. A square has no line end of its own and is
+ *  drawn as a filled square instead (see `squareMarker`). */
+function lineEndXml(tag: 'headEnd' | 'tailEnd', kind: EndMarker): string {
+  const type = kind === 'arrow' ? 'triangle' : kind === 'circle' ? 'oval' : 'none'
+  return `<a:${tag} type="${type}"${type === 'none' ? '' : ' w="med" len="med"'}/>`
+}
+
+/** The corners of a square end marker at `p`, turned along `dir` (px), the size of the
+ *  SVG one (3.5 line widths). */
+export function squareMarker(p: Point, dir: Point, widthPx: number): Point[] {
+  const h = 1.75 * widthPx
+  const len = Math.hypot(dir.x, dir.y) || 1
+  const u = { x: (dir.x / len) * h, y: (dir.y / len) * h }
+  const v = { x: -u.y, y: u.x }
+  return [
+    { x: p.x + u.x + v.x, y: p.y + u.y + v.y },
+    { x: p.x + u.x - v.x, y: p.y + u.y - v.y },
+    { x: p.x - u.x - v.x, y: p.y - u.y - v.y },
+    { x: p.x - u.x + v.x, y: p.y - u.y + v.y },
+  ]
+}
+
+/** A `custGeom` line from path commands (EMU), with filled squares for square markers:
+ *  the line path is not filled, the squares are filled and not stroked, so the shape's
+ *  fill is the line's color. */
+function customLineSpPr(commands: PathCommand[], squares: Point[][], headFrom: EndMarker, headTo: EndMarker, strokeWidthEmu: number, lineType: PathLineType, color: string): string {
+  const all = [...commands.flatMap(commandPoints), ...squares.flat()]
+  const minX = Math.min(...all.map((p) => p.x))
+  const minY = Math.min(...all.map((p) => p.y))
+  const w = Math.max(1, Math.round(Math.max(...all.map((p) => p.x)) - minX))
+  const h = Math.max(1, Math.round(Math.max(...all.map((p) => p.y)) - minY))
+  const pt = (p: Point) => `<a:pt x="${Math.round(p.x - minX)}" y="${Math.round(p.y - minY)}"/>`
+  const tags = { M: 'moveTo', L: 'lnTo', Q: 'quadBezTo', C: 'cubicBezTo' }
+  const line = commands.map((c) => `<a:${tags[c.op]}>${commandPoints(c).map(pt).join('')}</a:${tags[c.op]}>`).join('')
+  const boxes = squares.map((q) => `<a:path w="${w}" h="${h}" stroke="0">` + `<a:moveTo>${pt(q[0])}</a:moveTo>` + q.slice(1).map((p) => `<a:lnTo>${pt(p)}</a:lnTo>`).join('') + '<a:close/></a:path>').join('')
+  return `
+    <a:xfrm><a:off x="${Math.round(minX)}" y="${Math.round(minY)}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>
+    <a:custGeom>
+      <a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>
+      <a:rect l="0" t="0" r="0" b="0"/>
+      <a:pathLst>
+        <a:path w="${w}" h="${h}" fill="none">${line}</a:path>${boxes}
+      </a:pathLst>
+    </a:custGeom>
+    ${squares.length > 0 ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>` : '<a:noFill/>'}
+    <a:ln w="${strokeWidthEmu}"${lineType === 'dotted' ? ' cap="rnd"' : ''}>
+      <a:solidFill><a:srgbClr val="${color}"/></a:solidFill>
+      ${dashXml(lineType)}
+      ${lineEndXml('headEnd', headFrom)}
+      ${lineEndXml('tailEnd', headTo)}
+    </a:ln>
+  `
 }
 
 /** Inner `a:xfrm` + geometry + fill/line of a shape's `spPr`, shared verbatim by both
@@ -135,7 +225,27 @@ export function spPrBody(s: ShapeSpec): string {
     <a:ln><a:noFill/></a:ln>
   `
     case 'connector':
-      return connectorSpPrBody(s.from, s.bend, s.segments, s.to, s.shape, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType)
+      return connectorSpPrBody(s)
+    case 'path':
+      return customLineSpPr(s.commands, s.squares, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType, s.color)
+    case 'area': {
+      const geometry =
+        s.geom === 'polygon'
+          ? `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="0" b="0"/><a:pathLst><a:path w="${s.w}" h="${s.h}">` +
+            s.points.map((p, i) => `<a:${i === 0 ? 'moveTo' : 'lnTo'}><a:pt x="${Math.round(p.x - s.x)}" y="${Math.round(p.y - s.y)}"/></a:${i === 0 ? 'moveTo' : 'lnTo'}>`).join('') +
+            '<a:close/></a:path></a:pathLst></a:custGeom>'
+          : `<a:prstGeom prst="${s.geom}"><a:avLst/></a:prstGeom>`
+      const fill = s.fill ? `<a:solidFill><a:srgbClr val="${s.fill}"/></a:solidFill>` : '<a:noFill/>'
+      const line = s.line
+        ? `<a:ln w="${s.line.widthEmu}"><a:solidFill><a:srgbClr val="${s.line.color}"/></a:solidFill>${dashXml(s.line.lineType)}<a:round/></a:ln>`
+        : '<a:ln><a:noFill/></a:ln>'
+      return `
+    <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
+    ${geometry}
+    ${fill}
+    ${line}
+  `
+    }
   }
 }
 
@@ -150,6 +260,8 @@ function toWps(s: ShapeSpec, opts: LayoutOptions): string {
 </wps:wsp>`
     case 'triangle':
     case 'connector':
+    case 'path':
+    case 'area':
       return `<wps:wsp>
   <wps:cNvPr id="${s.id}" name="${escapeXml(s.name)}${s.id}"/>
   <wps:cNvSpPr/>
@@ -195,54 +307,30 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
  *  arrowhead at the `from`/`to` end respectively (verified against real Word
  *  insertion, including the auto-growing-bracket delimiter fix -- see the Phase 6/7
  *  spike notes in the project plan). */
-function connectorSpPrBody(
-  from: Point,
-  bend: Point,
-  curve: CurveSegment[],
-  to: Point,
-  shape: ConnectorShape,
-  headFrom: EndMarker,
-  headTo: EndMarker,
-  strokeWidthEmu: number,
-  lineType: LineType,
-): string {
-  const corner1: Point = { x: from.x, y: bend.y }
-  const corner2: Point = { x: to.x, y: bend.y }
-  const segments = shape === 'square' ? [] : curve
-  const allPoints = shape === 'square' ? [from, corner1, corner2, to] : [from, ...segments.flatMap((s) => [s.c1, s.c2, s.to])]
-  const minX = Math.min(...allPoints.map((p) => p.x))
-  const minY = Math.min(...allPoints.map((p) => p.y))
-  const w = Math.max(1, Math.max(...allPoints.map((p) => p.x)) - minX)
-  const h = Math.max(1, Math.max(...allPoints.map((p) => p.y)) - minY)
-  const local = (p: Point) => ({ x: Math.round(p.x - minX), y: Math.round(p.y - minY) })
-  const lFrom = local(from)
-  const lTo = local(to)
-  const pathBody =
-    shape === 'square'
-      ? `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo><a:lnTo><a:pt x="${local(corner1).x}" y="${local(corner1).y}"/></a:lnTo><a:lnTo><a:pt x="${local(corner2).x}" y="${local(corner2).y}"/></a:lnTo><a:lnTo><a:pt x="${lTo.x}" y="${lTo.y}"/></a:lnTo>`
-      : `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo>` +
-        segments.map((s) => `<a:cubicBezTo>${[s.c1, s.c2, s.to].map((p) => `<a:pt x="${local(p).x}" y="${local(p).y}"/>`).join('')}</a:cubicBezTo>`).join('')
-  const headEndType = headFrom === 'arrow' ? 'triangle' : 'none'
-  const tailEndType = headTo === 'arrow' ? 'triangle' : 'none'
-  return `
-    <a:xfrm><a:off x="${Math.round(minX)}" y="${Math.round(minY)}"/><a:ext cx="${Math.round(w)}" cy="${Math.round(h)}"/></a:xfrm>
-    <a:custGeom>
-      <a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>
-      <a:rect l="0" t="0" r="0" b="0"/>
-      <a:pathLst>
-        <a:path w="${Math.round(w)}" h="${Math.round(h)}">
-          ${pathBody}
-        </a:path>
-      </a:pathLst>
-    </a:custGeom>
-    <a:noFill/>
-    <a:ln w="${strokeWidthEmu}">
-      <a:solidFill><a:srgbClr val="000000"/></a:solidFill>
-      ${dashXml(lineType)}
-      <a:headEnd type="${headEndType}"${headEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
-      <a:tailEnd type="${tailEndType}"${tailEndType === 'triangle' ? ' w="med" len="med"' : ''}/>
-    </a:ln>
-  `
+function connectorSpPrBody(s: Extract<ShapeSpec, { kind: 'connector' }>): string {
+  const { from, bend, to } = s
+  const commands: PathCommand[] =
+    s.shape === 'square'
+      ? [
+          { op: 'M', to: from },
+          { op: 'L', to: { x: from.x, y: bend.y } },
+          { op: 'L', to: { x: to.x, y: bend.y } },
+          { op: 'L', to },
+        ]
+      : [{ op: 'M', to: from }, ...s.segments.map((g): PathCommand => ({ op: 'C', c1: g.c1, c2: g.c2, to: g.to }))]
+  return customLineSpPr(commands, s.squares, s.headFrom, s.headTo, s.strokeWidthEmu, s.lineType, s.color)
+}
+
+function mapCommand(c: PathCommand, f: (p: Point) => Point): PathCommand {
+  switch (c.op) {
+    case 'M':
+    case 'L':
+      return { op: c.op, to: f(c.to) }
+    case 'Q':
+      return { op: 'Q', c: f(c.c), to: f(c.to) }
+    case 'C':
+      return { op: 'C', c1: f(c.c1), c2: f(c.c2), to: f(c.to) }
+  }
 }
 
 /** The `w:document` element holding the tree as one anchored, ungroupable group --
@@ -354,6 +442,37 @@ export function buildTreeShapes(
   const shapes: ShapeSpec[] = []
   let nextId = 2 // id 1 is reserved for the outer wp:docPr
 
+  /** Where Word's branches start below a node: see the note in `walk`. */
+  const wordBranchStart = (n: LayoutNode, topY: number) => {
+    const g = nodeGeometry(topY, layoutOptions, n.node.label.length > 0)
+    if (n.node.label.length === 0) return g.childEdgeY
+    const mathHeight = measureLabelHeight(n.node, layoutOptions)
+    return Math.max(g.childEdgeY + layoutOptions.fontSize * 0.3, mathHeight > 0 ? topY + mathHeight + layoutOptions.labelGap : 0)
+  }
+
+  // `\domain` shapes first, so that they sit behind the tree.
+  for (const d of domainDrawings(layout, layoutOptions, adjustments, scaleX, scaleY)) {
+    const pts = d.kind === 'polygon' ? d.points.map(emuPoint) : []
+    const box =
+      d.kind === 'polygon'
+        ? (() => {
+            const x = Math.min(...pts.map((p) => p.x))
+            const y = Math.min(...pts.map((p) => p.y))
+            return { x, y, w: Math.max(1, Math.max(...pts.map((p) => p.x)) - x), h: Math.max(1, Math.max(...pts.map((p) => p.y)) - y) }
+          })()
+        : { x: emuX(d.box.x), y: emuY(d.box.y), w: emuSize(d.box.w), h: emuSize(d.box.h) }
+    shapes.push({
+      kind: 'area',
+      id: nextId++,
+      name: 'Domain',
+      geom: d.kind,
+      ...box,
+      points: pts,
+      ...(d.spec.fill && { fill: d.spec.fill }),
+      ...(d.spec.line && { line: { widthEmu: strokeEmu(d.spec.line.widthPt), lineType: d.spec.line.lineType, color: d.spec.line.color } }),
+    })
+  }
+
   function walk(n: LayoutNode) {
     const pos = resolvePos(n, adjustments, scaleX, scaleY)
     const hasLabel = n.node.label.length > 0
@@ -367,9 +486,7 @@ export function buildTreeShapes(
     // further still, past the formula's own rendered height (mirrors the same fix in
     // the SVG renderer; `layout.ts` already reserves the extra row space for this).
     const mathHeight = measureLabelHeight(n.node, layoutOptions)
-    const edgeStartY = hasLabel
-      ? Math.max(g.childEdgeY + layoutOptions.fontSize * 0.3, mathHeight > 0 ? pos.y + mathHeight + layoutOptions.labelGap : 0)
-      : g.childEdgeY
+    const edgeStartY = wordBranchStart(n, pos.y)
 
     for (const { to, widthPt, lineType } of branchesByPath.get(n.node.path) ?? []) {
       const end = resolvePos(to, adjustments, scaleX, scaleY)
@@ -430,13 +547,82 @@ export function buildTreeShapes(
 
   walk(layout.root)
 
+  // `\path` lines, alongside Word's own branches.
+  /** A line cut into runs (by labels and gaps), each run its own shape: the start
+   *  marker on the first, the end marker on the last. */
+  const pushRuns = (runs: PathCommand[][], look: { headFrom: EndMarker; headTo: EndMarker; widthPx: number; lineType: PathLineType; color: string }, name: string) => {
+    runs.forEach((run, i) => {
+      const headFrom = i === 0 ? look.headFrom : 'none'
+      const headTo = i === runs.length - 1 ? look.headTo : 'none'
+      const pts = run.flatMap(commandPoints)
+      const squares: Point[][] = []
+      if (headFrom === 'square' && pts.length > 1) squares.push(squareMarker(pts[0], { x: pts[0].x - pts[1].x, y: pts[0].y - pts[1].y }, look.widthPx))
+      if (headTo === 'square' && pts.length > 1) {
+        const [a, b] = [pts[pts.length - 2], pts[pts.length - 1]]
+        squares.push(squareMarker(b, { x: b.x - a.x, y: b.y - a.y }, look.widthPx))
+      }
+      shapes.push({
+        kind: 'path',
+        id: nextId++,
+        name,
+        commands: run.map((c) => mapCommand(c, emuPoint)),
+        headFrom,
+        headTo,
+        strokeWidthEmu: Math.round(look.widthPx * EMU_PER_PX),
+        lineType: look.lineType,
+        color: look.color,
+        squares: squares.map((q) => q.map(emuPoint)),
+      })
+    })
+  }
+  /** A line's label, as a text box like a node's. */
+  const pushLabel = (label: PlacedLabel | undefined) => {
+    if (!label) return
+    const slack = 4
+    shapes.push({
+      kind: 'text',
+      id: nextId++,
+      name: 'LineLabel',
+      segments: label.segments,
+      x: emuX(label.box.x - slack),
+      y: emuY(label.baselineY - layoutOptions.fontSize),
+      w: emuSize(label.box.w + slack * 2),
+      h: emuSize(Math.max(label.box.h, layoutOptions.fontSize * 1.5)),
+    })
+  }
+
+  // `\path` lines, alongside Word's own branches.
+  for (const { spec, runs, widthPx } of pathDrawings(layout, layoutOptions, adjustments, scaleX, scaleY, wordBranchStart)) {
+    const lined = labelLine(
+      runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
+      spec.label,
+      layoutOptions,
+    )
+    pushRuns(lined.runs, { ...spec, widthPx }, 'Path')
+    pushLabel(lined.label)
+  }
+
   const obstacles = connectors.length > 0 ? connectorObstacles(layout, adjustments, layoutOptions, scaleX, scaleY) : undefined
   for (const connector of connectors) {
     const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
     const resolved = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt)
     const route = resolveConnectorRoute(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+    const lined = labelLine([routeCommands(from, to, route)], resolved.label, layoutOptions, routeLabelPoint(from, to, route))
+    pushLabel(lined.label)
+    if (lined.label && resolved.label?.position === 'on') {
+      // Cut by its label: drawn piece by piece.
+      pushRuns(lined.runs, resolved, 'Connector')
+      continue
+    }
     const segments = route.shape === 'curve' ? curveSegments(from, to, route.curve) : []
     const strokeWidthEmu = Math.round(resolved.widthPx * EMU_PER_PX)
+    // Which way each end points, outwards, for a square marker.
+    const fromDir = route.shape === 'curve' ? { x: from.x - segments[0].c1.x, y: from.y - segments[0].c1.y } : { x: 0, y: from.y - route.handle.y }
+    const lastPiece = segments[segments.length - 1]
+    const toDir = route.shape === 'curve' ? { x: to.x - lastPiece.c2.x, y: to.y - lastPiece.c2.y } : { x: 0, y: to.y - route.handle.y }
+    const squares: Point[][] = []
+    if (resolved.headFrom === 'square') squares.push(squareMarker(from, fromDir, resolved.widthPx))
+    if (resolved.headTo === 'square') squares.push(squareMarker(to, toDir, resolved.widthPx))
     shapes.push({
       kind: 'connector',
       id: nextId++,
@@ -450,6 +636,8 @@ export function buildTreeShapes(
       headTo: resolved.headTo,
       strokeWidthEmu,
       lineType: resolved.lineType,
+      color: resolved.color,
+      squares: squares.map((q) => q.map(emuPoint)),
     })
   }
 

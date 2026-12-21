@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTree, parseLineStyles } from '../core/parser'
+import { parseDocument, parseTree, parseLineStyles } from '../core/parser'
 import { defaultLayoutOptions, layoutTree } from '../core/layout'
 import { approximateMeasureText } from '../core/textWidth'
 import { renderMathToSvg } from '../core/mathRender'
@@ -274,5 +274,30 @@ describe('triangle apex', () => {
     const lines = tree.shapes.flatMap((s) => (s.kind === 'line' ? [s] : []))
     const vpEdgeStart = Math.max(...lines.map((l) => l.y1)) // VP -> saw starts lowest
     expect(triangle && triangle.kind === 'triangle' && triangle.y).toBe(vpEdgeStart)
+  })
+})
+
+describe('\\path in Word', () => {
+  it('draws each run of a path as a custom line in its color, cut at labels', () => {
+    const doc = parseDocument('[CP~a [C\' [C c] [TP~b t]]]\n\\path[to=arrow, type=wavy, color=red]{a}{b}')
+    const layout = layoutTree(doc.tree, opts)
+    const shapes = buildTreeShapes(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
+    const paths = shapes.shapes.filter((s) => s.kind === 'path')
+    // CP -> C' -> TP: cut at the label C'.
+    expect(paths).toHaveLength(2)
+    expect(paths.map((p) => p.kind === 'path' && [p.headFrom, p.headTo])).toEqual([['none', 'none'], ['none', 'arrow']])
+    const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
+    expect(xml).toContain('<a:quadBezTo>')
+    expect(xml).toContain('<a:srgbClr val="ff0000"/>')
+    expect(countOccurrences(xml, '<a:tailEnd type="triangle"')).toBe(1)
+  })
+
+  it('draws square markers as filled squares, and circles as Word line ends', () => {
+    const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{a}{b}\n\\linestyle[from=square]{a}{b}')
+    const layout = layoutTree(doc.tree, opts)
+    const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
+    expect(countOccurrences(xml, '<a:headEnd type="oval"')).toBe(1)
+    expect(countOccurrences(xml, 'stroke="0"')).toBe(2)
+    expect(countOccurrences(xml, '<a:close/>')).toBe(2)
   })
 })

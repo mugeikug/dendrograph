@@ -1,19 +1,13 @@
 import { applyBranchStyles, type BranchLineType, type BranchStyleDirective, type BranchStyleSpec } from './branchStyle'
 import type { LabelSegment, TreeNode } from './treeModel'
-import type { ConnectorShape, EndMarker, LineStyleSpec, LineType } from './lineStyle'
+import { linkKey, type ConnectorShape, type DomainSpec, type EndMarker, type LineLabel, type LineStyleSpec, type LineType, type PathLineType, type PathSpec } from './lineStyle'
+import { parseColor } from './color'
+import { pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directiveArgs'
+import { namedPlaces } from './movement'
 
-export class ParseError extends Error {
-  readonly position: number
-  /** The same message in English (`message` itself is Japanese). */
-  readonly messageEn: string
+import { ParseError } from './parseError'
 
-  constructor(message: string, messageEn: string, position: number) {
-    super(message)
-    this.name = 'ParseError'
-    this.messageEn = messageEn
-    this.position = position
-  }
-}
+export { ParseError }
 
 const BRACKET_OR_WS = /[\s[\]]/
 
@@ -27,30 +21,37 @@ const BRACKET_OR_WS = /[\s[\]]/
  *  a time, not a combination (e.g. no italic subscript). */
 function parseInlineText(raw: string): LabelSegment[] {
   const segments: LabelSegment[] = []
-  const re = /([_^])(\{[^}]*\}|\S+)|\\(it|bf)\{([^}]*)\}/g
+  // A name written `name right after a group's "}" (`which_{[q]}`q1`) marks that group,
+  // so that a line can start or end at it. A plain "{...}" group only counts as one when
+  // a name follows it: elsewhere braces inside a word stay as they are written.
+  const re = new RegExp(String.raw`([_^])(?:\{([^}]*)\}${ANCHOR}|([^\s\x60]+))|\\(it|bf)\{([^}]*)\}${ANCHOR}|\{([^{}]*)\}${ANCHOR.slice(0, -1)}`, 'g')
   let last = 0
   let m: RegExpExecArray | null
+  const push = (text: string, script: LabelSegment['script'], anchor: string | undefined) => {
+    if (text.length > 0 || anchor !== undefined) segments.push({ text, script, ...(anchor !== undefined && { anchor }) })
+  }
   while ((m = re.exec(raw))) {
-    if (m.index > last) segments.push({ text: raw.slice(last, m.index), script: 'normal' })
-    if (m[1]) {
-      const marker = m[1]
-      let content = m[2]
-      if (content.startsWith('{') && content.endsWith('}')) {
-        content = content.slice(1, -1)
-      }
-      if (content.length > 0) {
-        segments.push({ text: content, script: marker === '_' ? 'sub' : 'sup' })
-      }
-    } else {
-      const content = m[4]
-      if (content.length > 0) {
-        segments.push({ text: content, script: m[3] === 'it' ? 'italic' : 'bold' })
-      }
-    }
+    if (m.index > last) push(raw.slice(last, m.index), 'normal', undefined)
+    if (m[1]) push(m[2] ?? m[4], m[1] === '_' ? 'sub' : 'sup', anchorName(m[3]))
+    else if (m[5]) push(m[6], m[5] === 'it' ? 'italic' : 'bold', anchorName(m[7]))
+    else push(m[8], 'normal', anchorName(m[9]))
     last = re.lastIndex
   }
-  if (last < raw.length) segments.push({ text: raw.slice(last), script: 'normal' })
-  return segments
+  if (last < raw.length) push(raw.slice(last), 'normal', undefined)
+  return segments.map((seg) => (seg.text.includes(ESCAPED_BACKTICK) ? { ...seg, text: seg.text.split(ESCAPED_BACKTICK).join('`') } : seg))
+}
+
+/** A name after a group: "`name" or "`{name with spaces}", as an optional regex part
+ *  capturing the name. (The plain-group form above drops the final "?", as the name is
+ *  what makes it a group.) */
+const ANCHOR = String.raw`(?:\x60(\{[^{}]*\}|[^\s\x60~@$\[\]{}\\_^,]+))?`
+
+/** Stands in for an escaped "\`" while a label is read, so it is never taken for a name. */
+const ESCAPED_BACKTICK = '\uE000'
+
+function anchorName(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  return (raw.startsWith('{') ? raw.slice(1, -1) : raw).trim()
 }
 
 /** Splits `raw` into plain-text chunks and `$...$` (inline) / `$$...$$` (display) math
@@ -67,7 +68,7 @@ function parseLabelSegments(raw: string): LabelSegment[] {
 
   const flushPlain = (end: number) => {
     if (end <= plainStart) return
-    const chunk = raw.slice(plainStart, end).replace(/\\\$/g, '$')
+    const chunk = raw.slice(plainStart, end).replace(/\\\$/g, '$').replace(/\\`/g, ESCAPED_BACKTICK)
     segments.push(...parseInlineText(chunk))
   }
 
@@ -100,8 +101,12 @@ function parseLabelSegments(raw: string): LabelSegment[] {
         continue
       }
       flushPlain(i)
-      segments.push({ text: raw.slice(contentStart, closeAt), script: 'math', display })
       i = closeAt + delim.length
+      // A name right after the formula marks it: `$x$`m`.
+      const named = new RegExp(`^${ANCHOR.slice(3, -2)}`).exec(raw.slice(i))
+      const anchor = named ? anchorName(named[1]) : undefined
+      segments.push({ text: raw.slice(contentStart, closeAt), script: 'math', display, ...(anchor !== undefined && { anchor }) })
+      if (named) i += named[0].length
       plainStart = i
       continue
     }
@@ -378,45 +383,266 @@ function parseNode(s: ParserState, path: string): TreeNode {
   return { path, label, children, isTriangle: false, arrowTag, ...(branchTag !== undefined && { branchTag }) }
 }
 
-// `\linestyle[shape, headTo, headFrom, width, lineType]{tag}` -- written after the
-// tree to override a `~tag` connector's look (see `parseDocument`). Matched with the
-// sticky flag so `readLineStyleDirectiveAt` can check "does one start exactly here".
-const LINESTYLE_RE = /\\linestyle\s*\[\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*([\d.]+)\s*pt\s*,\s*(\w+)\s*\]\s*\{([^}]*)\}/y
-
 const SHAPES: ConnectorShape[] = ['curve', 'square']
-const END_MARKERS: EndMarker[] = ['arrow', 'none']
+const END_MARKERS: EndMarker[] = ['arrow', 'none', 'circle', 'square']
 const LINE_TYPES: LineType[] = ['solid', 'dashed', 'dotted']
+const PATH_LINE_TYPES: PathLineType[] = [...LINE_TYPES, 'wavy']
+const SIDES: PathSpec['side'][] = ['above', 'below', 'left', 'right']
 
-function assertOneOf<T extends string>(value: string, allowed: readonly T[], what: string, whatEn: string, position: number): T {
-  if (!(allowed as readonly string[]).includes(value)) {
+// A line's label: `label="..."` (or a single word without quotes), read as a node label
+// is (`_{...}`, `$...$` and so on work), and where it goes.
+const labelSlots: ArgSlot[] = [
+  {
+    key: 'label',
+    ja: 'ラベル',
+    en: 'label',
+    read: (text) => {
+      const t = unquote(text)
+      return t.length > 0 ? parseLabelSegments(t) : undefined
+    },
+    accepts: '"Agree" のような文字列',
+    acceptsEn: 'a text such as "Agree"',
+    namedOnly: true,
+  },
+  { ...wordSlot('labelpos', 'ラベルの位置', 'label position', ['above', 'below', 'on'] as const), namedOnly: true },
+]
+
+const colorSlot: ArgSlot = {
+  key: 'color',
+  ja: '色',
+  en: 'color',
+  read: parseColor,
+  accepts: 'gray や #808080 などの色',
+  acceptsEn: 'a color such as gray or #808080',
+}
+
+// What `\linestyle[...]` and `\path[...]` take, in the order values written without a
+// name fill them (see `readArgs`): the old `\linestyle[curve, arrow, none, 1pt, dashed]`
+// reads as before.
+const LINESTYLE_SLOTS: ArgSlot[] = [
+  wordSlot('shape', '形状', 'shape', SHAPES),
+  wordSlot('to', 'to側の印', 'to-end marker', END_MARKERS),
+  wordSlot('from', 'from側の印', 'from-end marker', END_MARKERS),
+  pointsSlot('width', '太さ', 'width'),
+  wordSlot('type', '線種', 'line type', LINE_TYPES),
+  colorSlot,
+  ...labelSlots,
+]
+const PATH_SLOTS: ArgSlot[] = [
+  pointsSlot('offset', '枝からの距離', 'distance from the branches', true),
+  wordSlot('side', '側', 'side', SIDES),
+  wordSlot('from', '始点の印', 'start marker', END_MARKERS),
+  wordSlot('to', '終点の印', 'end marker', END_MARKERS),
+  pointsSlot('width', '太さ', 'width'),
+  wordSlot('type', '線種', 'line type', PATH_LINE_TYPES),
+  colorSlot,
+  ...labelSlots,
+]
+
+const DOMAIN_SLOTS: ArgSlot[] = [
+  wordSlot('shape', '形状', 'shape', ['square', 'hull', 'ellipse'] as const),
+  {
+    ...colorSlot,
+    ja: '塗りの色',
+    en: 'fill color',
+    read: (text) => (text.trim().toLowerCase() === 'none' ? 'none' : parseColor(text)),
+    accepts: 'gray や #808080 などの色、または none',
+    acceptsEn: 'a color such as gray or #808080, or none',
+  },
+  pointsSlot('width', '枠線の太さ', 'outline width'),
+  wordSlot('type', '枠線の線種', 'outline type', [...LINE_TYPES, 'none'] as const),
+  { ...colorSlot, key: 'linecolor', ja: '枠線の色', en: 'outline color' },
+  pointsSlot('padding', '余白', 'padding', true),
+]
+
+/** A `\linestyle` or `\path` as written: its `[...]` contents (if any) and the names in
+ *  its `{...}` groups, still to be matched to nodes (see `resolveDirectives`). */
+interface NamedDirective {
+  command: 'linestyle' | 'path' | 'domain'
+  args: string
+  names: string[]
+  position: number
+}
+
+const NAMED_DIRECTIVE_RE = /\\(linestyle|path|domain)(?![A-Za-z])/y
+
+/** Reads one `\linestyle[...]{a}` / `\linestyle[...]{a}{b}` / `\path[...]{a}{b}` starting
+ *  exactly at `s.pos`, if there is one, and moves `s.pos` past it. The `[...]` may be
+ *  left out. */
+function readNamedDirectiveAt(s: ParserState): NamedDirective | null {
+  NAMED_DIRECTIVE_RE.lastIndex = s.pos
+  const m = NAMED_DIRECTIVE_RE.exec(s.input)
+  if (!m) return null
+  const command = m[1] as NamedDirective['command']
+  const position = s.pos
+  s.pos = NAMED_DIRECTIVE_RE.lastIndex
+  skipWs(s)
+  let args = ''
+  if (s.input[s.pos] === '[') {
+    let quoted = false
+    let i = s.pos + 1
+    for (; i < s.input.length; i++) {
+      const ch = s.input[i]
+      if (ch === '\\') i++
+      else if (ch === '"') quoted = !quoted
+      else if (ch === ']' && !quoted) break
+    }
+    if (i >= s.input.length) {
+      throw new ParseError(`\\${command} の "[" に対応する "]" がありません`, `The "[" of \\${command} has no matching "]"`, s.pos)
+    }
+    args = s.input.slice(s.pos + 1, i)
+    s.pos = i + 1
+  }
+  const names: string[] = []
+  for (;;) {
+    const save = s.pos
+    skipWs(s)
+    const g = /\{([^{}]*)\}/y
+    g.lastIndex = s.pos
+    const n = g.exec(s.input)
+    if (!n || names.length === 2) {
+      s.pos = save
+      break
+    }
+    names.push(n[1].trim())
+    s.pos = g.lastIndex
+  }
+  if (command === 'domain') {
+    if (names.length !== 1) {
+      throw new ParseError('\\domain の後には、囲む節点の名前を {名前} の形で1つ書いてください', '\\domain needs the name of one node, as {name}', position)
+    }
+  } else if (names.length === 0 || (command === 'path' && names.length !== 2)) {
+    const wanted = command === 'path' ? '{名前}{名前}' : '{名前} か {名前}{名前}'
     throw new ParseError(
-      `\\linestyle の${what}は ${allowed.join(' / ')} のいずれかである必要があります: "${value}"`,
-      `The ${whatEn} in \\linestyle must be one of ${allowed.join(' / ')}: "${value}"`,
+      `\\${command} の後には、線を引く節点の名前を ${wanted} の形で書いてください`,
+      `\\${command} needs the names of the nodes it joins, as ${command === 'path' ? '{name}{name}' : '{name} or {name}{name}'}`,
       position,
     )
   }
-  return value as T
+  return { command, args, names, position }
 }
 
-/** Reads one `\linestyle[...]{...}` directive starting exactly at `s.pos`, if there is
- *  one; returns its parsed spec + tag and advances `s.pos` past it. Returns `null`
- *  (without moving `s.pos`) if there isn't one here. */
-function readLineStyleDirectiveAt(s: ParserState): { tag: string; spec: LineStyleSpec } | null {
-  LINESTYLE_RE.lastIndex = s.pos
-  const m = LINESTYLE_RE.exec(s.input)
-  if (!m) return null
-  const start = s.pos
-  const [, shapeStr, headToStr, headFromStr, widthStr, lineTypeStr, tag] = m
-  const spec: LineStyleSpec = {
-    shape: assertOneOf(shapeStr, SHAPES, '形状(1番目)', 'shape (1st)', start),
-    headTo: assertOneOf(headToStr, END_MARKERS, 'to側マーカー(2番目)', 'to-marker (2nd)', start),
-    headFrom: assertOneOf(headFromStr, END_MARKERS, 'from側マーカー(3番目)', 'from-marker (3rd)', start),
-    widthPt: Number.parseFloat(widthStr),
-    lineType: assertOneOf(lineTypeStr, LINE_TYPES, '線種(5番目)', 'line type (5th)', start),
+/** Matches the names in `\linestyle{a}{b}` and `\path{a}{b}` to the nodes named `~a`,
+ *  `~b`, and records them on the root (`TreeNode.links`, `TreeNode.paths`). */
+function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineStyles: Map<string, LineStyleSpec>) {
+  const byName = new Map<string, { path: string; anchor?: string }[]>()
+  for (const { name, node, anchor } of namedPlaces(tree)) byName.set(name, [...(byName.get(name) ?? []), { path: node.path, anchor }])
+  const single = (d: NamedDirective, name: string): { path: string; anchor?: string } => {
+    const places = byName.get(name) ?? []
+    if (places.length === 0) {
+      throw new ParseError(`\\${d.command} の "${name}" という名前(~${name} か \`${name})がどこにもありません`, `\\${d.command}: the name "${name}" (~${name} or \`${name}) is nowhere in the tree`, d.position)
+    }
+    if (places.length > 1) {
+      throw new ParseError(
+        `"${name}" は${places.length}か所にあるので、\\${d.command} の{ }では指せません。指したい所には、ほかで使っていない名前を付けてください`,
+        `"${name}" is in ${places.length} places, so \\${d.command} cannot tell which one it means. Give the place a name used nowhere else`,
+        d.position,
+      )
+    }
+    return places[0]
   }
-  s.pos = LINESTYLE_RE.lastIndex
-  return { tag, spec }
+  for (const d of directives) {
+    const slots = d.command === 'path' ? PATH_SLOTS : d.command === 'domain' ? DOMAIN_SLOTS : LINESTYLE_SLOTS
+    const values = readArgs(d.args, slots, d.command, d.position)
+    if (d.command === 'domain') {
+      // An outline is drawn when its width or type is given; a fill, when given or when
+      // nothing at all is said about the look (then a light gray, as a shading).
+      const type = values.get('type') as LineType | 'none' | undefined
+      const hasLine = (values.has('width') || values.has('linecolor') || type !== undefined) && type !== 'none'
+      const fill = values.get('color') as string | undefined
+      const domain: DomainSpec = {
+        path: single(d, d.names[0]).path,
+        shape: (values.get('shape') as DomainSpec['shape'] | undefined) ?? 'square',
+        paddingPt: (values.get('padding') as number | undefined) ?? DEFAULT_DOMAIN_PADDING_PT,
+      }
+      if (fill !== undefined ? fill !== 'none' : !hasLine) domain.fill = fill ?? DEFAULT_DOMAIN_FILL
+      if (hasLine) {
+        domain.line = {
+          widthPt: (values.get('width') as number | undefined) ?? 1,
+          lineType: (type as LineType | undefined) ?? 'solid',
+          color: (values.get('linecolor') as string | undefined) ?? '000000',
+        }
+      }
+      tree.domains = [...(tree.domains ?? []), domain]
+      continue
+    }
+    if (d.command === 'linestyle') {
+      const spec: LineStyleSpec = {}
+      if (values.has('shape')) spec.shape = values.get('shape') as ConnectorShape
+      if (values.has('to')) spec.headTo = values.get('to') as EndMarker
+      if (values.has('from')) spec.headFrom = values.get('from') as EndMarker
+      if (values.has('width')) spec.widthPt = values.get('width') as number
+      if (values.has('type')) spec.lineType = values.get('type') as LineType
+      if (values.has('color')) spec.color = values.get('color') as string
+      const label = readLineLabel(values, d)
+      if (label) spec.label = label
+      if (d.names.length === 1) {
+        lineStyles.set(d.names[0], spec)
+        continue
+      }
+      const from = single(d, d.names[0])
+      const to = single(d, d.names[1])
+      if (from.path === to.path && from.anchor === to.anchor) {
+        throw new ParseError('\\linestyle の2つの名前が同じ所を指しています', 'The two names in \\linestyle are the same place', d.position)
+      }
+      const key = linkKey(d.names[0], d.names[1])
+      lineStyles.set(key, spec)
+      const link = {
+        fromPath: from.path,
+        toPath: to.path,
+        key,
+        ...(from.anchor !== undefined && { fromAnchor: from.anchor }),
+        ...(to.anchor !== undefined && { toAnchor: to.anchor }),
+      }
+      tree.links = [...(tree.links ?? []).filter((l) => l.key !== key), link]
+      continue
+    }
+    // A \path runs along the branches, so a part of a node's text stands for the node.
+    const fromPath = single(d, d.names[0]).path
+    const toPath = single(d, d.names[1]).path
+    const dominates = (a: string, b: string) => b.startsWith(`${a}-`)
+    if (!dominates(fromPath, toPath) && !dominates(toPath, fromPath)) {
+      throw new ParseError(
+        `\\path の2つの節点は、一方がもう一方の下(枝をたどって行ける所)にある必要があります: {${d.names[0]}}{${d.names[1]}}`,
+        `The two nodes of \\path must be one below the other, joined by branches: {${d.names[0]}}{${d.names[1]}}`,
+        d.position,
+      )
+    }
+    const path: PathSpec = {
+      fromPath,
+      toPath,
+      offsetPt: (values.get('offset') as number | undefined) ?? DEFAULT_PATH_OFFSET_PT,
+      side: (values.get('side') as PathSpec['side'] | undefined) ?? 'above',
+      headFrom: (values.get('from') as EndMarker | undefined) ?? 'none',
+      headTo: (values.get('to') as EndMarker | undefined) ?? 'none',
+      lineType: (values.get('type') as PathLineType | undefined) ?? 'solid',
+      color: (values.get('color') as string | undefined) ?? '000000',
+    }
+    if (values.has('width')) path.widthPt = values.get('width') as number
+    const label = readLineLabel(values, d)
+    if (label) path.label = label
+    tree.paths = [...(tree.paths ?? []), path]
+  }
 }
+
+/** The label a `\linestyle` or `\path` gives its line, if any. */
+function readLineLabel(values: Map<string, unknown>, d: NamedDirective): LineLabel | undefined {
+  const segments = values.get('label') as LabelSegment[] | undefined
+  const position = (values.get('labelpos') as LineLabel['position'] | undefined) ?? 'above'
+  if (!segments) {
+    if (values.has('labelpos')) throw new ParseError(`\\${d.command} の labelpos= は label= と一緒に書いてください`, `In \\${d.command}, labelpos= needs a label=`, d.position)
+    return undefined
+  }
+  return { segments, position }
+}
+
+/** A `\domain`'s defaults: room around the constituent, and the shade used when no
+ *  look is given at all. */
+const DEFAULT_DOMAIN_PADDING_PT = 3
+const DEFAULT_DOMAIN_FILL = 'e6e6e6'
+
+/** How far a `\path` runs from the branches when no `offset=` is given. */
+const DEFAULT_PATH_OFFSET_PT = 4
 
 // The other directives, also written after the tree:
 //   \treesize[height, width]            e.g. \treesize[80%, 60%]  \treesize[80%]  \treesize[, 60%]
@@ -510,11 +736,12 @@ export function parseDocument(input: string): ParsedDocument {
   const lineStyles = new Map<string, LineStyleSpec>()
   const branchStyles: BranchStyleDirective[] = []
   const treeSize: TreeSize = {}
+  const named: NamedDirective[] = []
   for (;;) {
     skipWs(s)
-    const line = readLineStyleDirectiveAt(s)
-    if (line) {
-      lineStyles.set(line.tag, line.spec)
+    const directive = readNamedDirectiveAt(s)
+    if (directive) {
+      named.push(directive)
       continue
     }
     const size = readTreeSizeAt(s)
@@ -531,6 +758,7 @@ export function parseDocument(input: string): ParsedDocument {
     throw new ParseError(`余分な文字があります: "${extra}"`, `Unexpected text after the tree: "${extra}"`, s.pos)
   }
   applyBranchStyles(tree, branchStyles)
+  resolveDirectives(tree, named, lineStyles)
   const uniform = branchStyles.filter((d) => d.tag === undefined && d.specs.length === 1 && d.specs[0].widthPt !== undefined)
   return { tree, lineStyles, treeSize, branchWidthPt: uniform.at(-1)?.specs[0].widthPt }
 }

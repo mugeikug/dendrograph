@@ -21,6 +21,8 @@ describe('notation guides', () => {
     for (const html of Object.values(guides)) {
       const blocks = [...html.matchAll(/<div class="code">([\s\S]*?)<\/div>\s*<div class="figure">([\s\S]*?)<\/div>/g)]
       expect(blocks.length).toBe([...html.matchAll(/<div class="code">/g)].length)
+      // One figure box per example, never two (as when old figures were left in place).
+      expect([...html.matchAll(/<div class="figure">/g)].length).toBe(blocks.length)
       for (const [, code, figure] of blocks) {
         const srcs = [...figure.matchAll(/<img src="(guide-figures\/[^"]+\.svg)"/g)].map((m) => m[1])
         const parts = code.split(/ {4,}/)

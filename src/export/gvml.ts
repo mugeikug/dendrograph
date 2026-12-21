@@ -1,4 +1,5 @@
 import { zipSync, strToU8 } from 'fflate'
+import { commandPoints } from '../render/pathGeometry'
 import type { LabelSegment } from '../core/treeModel'
 import type { LayoutOptions } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
@@ -61,6 +62,8 @@ function toDrawingMl(s: ShapeSpec, opts: LayoutOptions): string {
       return `<a:cxnSp><a:nvCxnSpPr>${cNvPr}<a:cNvCxnSpPr><a:cxnSpLocks noChangeShapeType="1"/></a:cNvCxnSpPr></a:nvCxnSpPr><a:spPr>${spPrBody(s)}</a:spPr></a:cxnSp>`
     case 'triangle':
     case 'connector':
+    case 'path':
+    case 'area':
       return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr>${emptyTxSp()}</a:sp>`
     case 'text':
       return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr txBox="1"/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr><a:txSp><a:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"><a:buNone/></a:pPr>${drawingRuns(s.segments, opts.fontSize)}<a:endParaRPr lang="en-US" sz="${Math.round(opts.fontSize * 0.75 * 100)}"/></a:p></a:txBody><a:useSpRect/></a:txSp></a:sp>`
@@ -79,12 +82,19 @@ export function shapesBounds(shapes: ShapeSpec[]): { x: number; y: number; w: nu
         break
       case 'triangle':
       case 'text':
+      case 'area':
         xs.push(s.x, s.x + s.w)
         ys.push(s.y, s.y + s.h)
         break
       case 'connector':
         // The same points that set the connector's own box (see `connectorSpPrBody`).
-        for (const p of s.shape === 'square' ? [s.from, { x: s.from.x, y: s.bend.y }, { x: s.to.x, y: s.bend.y }, s.to] : [s.from, ...s.segments.flatMap((c) => [c.c1, c.c2, c.to])]) {
+        for (const p of [...(s.shape === 'square' ? [s.from, { x: s.from.x, y: s.bend.y }, { x: s.to.x, y: s.bend.y }, s.to] : [s.from, ...s.segments.flatMap((c) => [c.c1, c.c2, c.to])]), ...s.squares.flat()]) {
+          xs.push(p.x)
+          ys.push(p.y)
+        }
+        break
+      case 'path':
+        for (const p of [...s.commands.flatMap(commandPoints), ...s.squares.flat()]) {
           xs.push(p.x)
           ys.push(p.y)
         }

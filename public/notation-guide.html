@@ -348,6 +348,9 @@
       <li><a href="#style">イタリック・ボールド</a></li>
       <li><a href="#arrow">移動の矢印</a></li>
       <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
+      <li><a href="#anchor">語の一部を指す</a></li>
+      <li><a href="#path">枝に沿う線</a></li>
+      <li><a href="#domain">囲み・影</a></li>
       <li><a href="#treesize">図の縦横の比率</a></li>
       <li><a href="#branchstyle">枝の太さと線種</a></li>
       <li><a href="#escape">記号自体を書く</a></li>
@@ -367,7 +370,6 @@
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]</div>
         <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>S の下に NP(the, dog の親)と VP(runs の親)が並ぶ木になります。</div>
       </div>
     </section>
@@ -377,7 +379,6 @@
       <p class="desc"><code>[</code> の直後にスペースを入れると、そのノードにはラベルを付けず、続く単語すべてを子として扱います。</p>
       <div class="example">
         <div class="code">[ a b]</div>
-        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>ラベルなしのノードの下に、a と b が並びます。</div>
       </div>
@@ -389,7 +390,6 @@
       <div class="example">
         <div class="code">[NP {the very old man}]</div>
         <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>NP の下に、"the very old man" という1つの葉ができます。</div>
       </div>
     </section>
@@ -399,7 +399,6 @@
       <p class="desc">ラベルの直後に <code>!</code>(または <code>△</code> / <code>▲</code>)を付けると、内部構造を省略した三角形で描画されます。三角形の中身(yield)は、続けて書いた単語列がそのまま使われます。</p>
       <div class="example">
         <div class="code">[NP! the very old man]</div>
-        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>NP から三角形が下に伸び、その下に "the very old man" と表示されます。</div>
       </div>
@@ -411,7 +410,6 @@
       <div class="example">
         <div class="code">[NP_{1} [D the] [N man]]      [what^*]</div>
         <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>NP<sub>1</sub>、what<sup>*</sup> のように表示されます。</div>
       </div>
     </section>
@@ -422,19 +420,17 @@
       <div class="example">
         <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
         <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span><i>John</i>、<b>loves</b> のように表示されます。</div>
       </div>
     </section>
 
     <section class="entry" id="arrow">
       <h2>移動の矢印</h2>
-      <p class="desc">ラベルの末尾に <code>~タグ</code> を付けると、同じタグを持つノードが木の中にちょうど2つあるとき、その間に自動で曲線矢印が引かれます(深い方から浅い方へ)。三角マーカーと組み合わせる場合は <code>ラベル!~タグ</code> の順に書きます。タグにスペースを含めたいときは <code>~{...}</code> のように中括弧で囲みます。同じタグを持つノードが3つ以上ある場合も、深い順に自動で連鎖して(継続循環移動のように)矢印を引きます。</p>
+      <p class="desc">ラベルの末尾に <code>~タグ</code> を付けると、同じタグを持つノードが木の中にちょうど2つあるとき、その間に自動で曲線矢印が引かれます(深い方から浅い方へ)。三角マーカーと組み合わせる場合は <code>ラベル!~タグ</code> の順に書きます。タグにスペースを含めたいときは <code>~{...}</code> のように中括弧で囲みます。同じタグを持つノードが3つ以上ある場合も、深い順に自動で連鎖して(継続循環移動のように)矢印を引きます。1か所にしかない名前は矢印を引かず、後で説明する <code>\linestyle[...]{名前}{名前}</code>・<code>\path</code>・<code>\domain</code> で指すための目印になります。</p>
       <div class="example">
         <div class="code">[CP [NP!~1 which girl] [C' does [IP John~2 [I' I [\it{v}P t~1 [\it{v}P t~2 [\it{v}' love [VP V t~1]]]]]]]]
 \linestyle[curve, arrow, none, 1pt, dashed]{2}
 \treesize[67%]</div>
-        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>which girl(タグ 1)は、VP 内の t から <i>v</i>P 指定部の t を経て移動するので、矢印が2本つながります。John(タグ 2)の矢印は、<code>\linestyle</code> で破線にしています(<a href="#linestyle">矢印・連結線のスタイル</a>を参照)。矢印はプレビュー上でドラッグして曲がり方を調整できます。</div>
       </div>
@@ -442,19 +438,89 @@
 
     <section class="entry" id="linestyle">
       <h2>矢印・連結線のスタイル(上級者向け)</h2>
-      <p class="desc">木の後ろに <code>\linestyle[形状, to側マーカー, from側マーカー, 太さ, 線種]{タグ}</code> と書くと、そのタグの矢印/連結線の見た目を個別に指定できます。指定が無いタグは今まで通りの見た目(曲線・先行詞側に矢印・実線・枝と同じ太さ)のままです。</p>
+      <p class="desc">木の後ろに <code>\linestyle[...]{名前}</code> と書くと、その名前の矢印・連結線の見た目を指定できます。名前を2つ書いて <code>\linestyle[...]{名前1}{名前2}</code> とすると、名前1の所から名前2の所へ線を新しく引きます(見た目がすべて既定でよければ <code>[...]</code> は省けます)。<code>[ ]</code> の中には、変えたい項目だけを <code>項目=値</code> の形でコンマで区切って書きます。書かない項目は既定(曲線・to側に矢印・実線・枝と同じ太さ・黒)のままです。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong>形状</strong>: <code>curve</code>(曲線の矢印) / <code>square</code>(Agreeなどを示す直角の「コ」の字型連結線)</li>
-        <li><strong>マーカー</strong>: 浅い方(to側)・深い方(from側)それぞれ独立に <code>arrow</code> / <code>none</code></li>
-        <li><strong>太さ</strong>: <code>0.5pt</code> のようにpt単位</li>
-        <li><strong>線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
+        <li><strong><code>shape=</code> 形状</strong>: <code>curve</code>(曲線の矢印) / <code>square</code>(Agreeなどを示す直角の「コ」の字型連結線)</li>
+        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わり(to)と始め(from)に付ける印。<code>arrow</code> / <code>none</code> / <code>circle</code>(丸) / <code>square</code>(四角)。移動の矢印では、浅い方が to、深い方が from です</li>
+        <li><strong><code>width=</code> 太さ</strong>: <code>0.5pt</code> のようにpt単位</li>
+        <li><strong><code>type=</code> 線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
+        <li><strong><code>color=</code> 色</strong>: <code>gray</code> や <code>lightblue</code> などの色の名前、<code>#3366cc</code> のようなRGB、<code>gray!30</code>(30%の濃さ)</li>
+        <li><strong><code>label=</code> ラベル</strong>: 線に添える文字。<code>label="A-movement"</code> のように <code>"</code> で囲みます(コンマや空白を含まなければ省けます)。下付きや <code>$...$</code> も使えます</li>
+        <li><strong><code>labelpos=</code> ラベルの位置</strong>: <code>above</code>(線の上。既定) / <code>below</code>(線の下) / <code>on</code>(線を途切れさせ、その間に置く)。ラベルは線の真ん中に付きます</li>
+        <li>項目名は、値を見れば分かるもの(<code>square</code>、<code>dashed</code>、<code>red</code>、<code>2pt</code> など)なら省けます。以前の <code>\linestyle[形状, to側, from側, 太さ, 線種]</code> の書き方も、そのまま使えます</li>
       </ul>
       <div class="example">
         <div class="code">[TP [T T~2] [vP [DP John~2] [v' v [VP loves Mary]]]]
 \linestyle[square, none, none, 1pt, solid]{2}</div>
         <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>TとDPの間に、矢印のない直角の連結線が引かれます。連結線の折れ曲がり位置はドラッグで調整できます。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[TP [DP~g she] [T' T~p [VP runs]]]
+\linestyle[to=arrow, color=red, label=Agree, labelpos=below]{p}{g}</div>
+        <div class="figure"><img src="guide-figures/linestyle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>T から DP へ赤い矢印が引かれ、その下に Agree と添えられます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="anchor">
+      <h2>語の一部を指す(上級者向け)</h2>
+      <p class="desc">語やラベルの一部を線の端にしたいときは、その部分を <code>_{...}</code>・<code>^{...}</code>・<code>\it{...}</code>・<code>{...}</code> などで囲み、閉じる <code>}</code> の直後に <code>`名前</code> を付けます(例: <code>which_{[q]}`q1</code>)。<code>$...$</code> の直後にも付けられます。この名前は <code>~名前</code> と同じように使え、<code>\linestyle[...]{名前1}{名前2}</code> で線を引けます。同じ名前を2か所に付けると、移動の矢印と同じく自動で線が引かれます。<code>~名前</code> も付けるときは、<code>which_{[q]}`q1~3</code> のように最後に書きます。</p>
+      <div class="example">
+        <div class="code">[CP [DP which_{[q]}`q1 book] [C' C_{[q]}`q2 [TP you [VP read t]]]]
+\linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q1}{q2}</div>
+        <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>2つの [q] の下から点線の「コ」の字型の線が引かれ、真ん中に = が入ります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="path">
+      <h2>枝に沿う線(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\path[...]{名前1}{名前2}</code> と書くと、名前1の節点から名前2の節点まで、枝に平行な線を引きます(Search の経路など)。一方がもう一方の下にある必要がありますが、間の節点は飛ばして書けます。線は、ラベルのある節点では枝と同じように途切れ、ラベルのない節点では角を作って曲がります。ある節点で終わる線と、同じ節点から始まる線は、自動でつながります。途中で線種を変えたいときは、区間ごとに書きます。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>offset=</code> 枝からの距離</strong>: 既定は <code>4pt</code></li>
+        <li><strong><code>side=</code> 側</strong>: <code>above</code>(枝の上側。既定) / <code>below</code>(下側)。縦の枝では above が左、below が右です。<code>left</code> / <code>right</code> も使えます</li>
+        <li><strong><code>from=</code> / <code>to=</code> 印</strong>: 線の始めと終わりの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は none)</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code>・<code>label=</code>・<code>labelpos=</code></strong>: <code>\linestyle</code> と同じです。<code>type=</code> には <code>wavy</code>(波線)も使えます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
+\path[width=2pt, color=gray]{1}{2}
+\path[to=arrow, width=2pt, type=dashed, color=gray]{2}{3}
+\path[width=2pt, color=gray]{1}{4}
+\path[to=arrow, width=2pt, type=dashed, color=gray]{4}{5}</div>
+        <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>根から which と C へ、灰色の線が枝の上側を通ります。途中の節点から先は破線になり、矢印で終わります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="domain">
+      <h2>囲み・影(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(節点から語へ広がる、構成素の輪郭に沿った形) / <code>ellipse</code>(楕円)</li>
+        <li><strong><code>color=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>linecolor=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付きます</li>
+        <li><strong><code>padding=</code> 余白</strong>: 構成素との間。既定は <code>3pt</code></li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP~d the dog] [VP~v chased [NP the cat]]]
+\domain[hull]{d}
+\domain[square, none, 1pt, dashed]{v}</div>
+        <div class="figure"><img src="guide-figures/domain-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>NP に灰色の影が付き、VP は破線の四角で囲まれます。</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">ここまでの指定を組み合わせると、次のような図も描けます。</p>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
+\path[width=2pt, color=gray, label=Search]{1}{2}
+\path[to=arrow, width=2pt, type=dashed, color=gray]{2}{3}
+\path[width=2pt, color=gray]{1}{4}
+\path[to=arrow, width=2pt, type=dashed, color=gray]{4}{5}
+\linestyle[width=2pt]{6}{2}
+\domain[hull]{6}</div>
+        <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>which book の移動と Search の経路を1つの図に描いています。</div>
       </div>
     </section>
 
@@ -464,7 +530,6 @@
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]
 \treesize[75%, 90%]</div>
-        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>縦が75%、横が90%になります。</div>
       </div>
@@ -477,14 +542,13 @@
         <li><strong>太さ</strong>: <code>2pt</code> のようにpt単位。「枝の太さ」欄より優先されます</li>
         <li><strong>線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code> / <code>none</code>(線を描かない)</li>
         <li><strong><code>[ ]</code> が1つ</strong>: すべての枝に適用。例: <code>\branchstyle[2pt, dashed]{1}</code></li>
-        <li><strong><code>[ ]</code> が2つ以上</strong>: 左の枝から順に適用し、空の <code>[]</code> は指定なし。左の枝だけなら <code>\branchstyle[2pt, dashed][]{1}</code>、右の枝だけなら <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
+        <li><strong><code>[ ]</code> が2つ以上</strong>: 左の枝から順に適用し(三つ以上に枝分かれする節点でも同じ)、空の <code>[]</code> は指定なし。<code>[ ]</code> が枝より少なければ残りの枝は既定のまま、多ければ余った分は使われません。左の枝だけなら <code>\branchstyle[2pt, dashed][]{1}</code>、右の枝だけなら <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
         <li>三角ノードでは、1つ目の指定が三角形の線に適用されます</li>
         <li><code>{名前}</code> のない全体の指定と重なったときは、<code>{名前}</code> 付きの指定が優先されます</li>
       </ul>
       <div class="example">
         <div class="code">[CP [NP! which book] [VP buy t]]@1
 \branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
-        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
         <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>CPから下がる枝のうち、左が2ptの破線、右が1.5ptの点線になります。</div>
       </div>
@@ -494,14 +558,13 @@
 \branchstyle[none][dashed]{1}
 \branchstyle[][dashed]{2}</div>
         <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
-        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>CPから下の段のVPまで、1本の破線が伸びます。</div>
       </div>
     </section>
 
     <section class="entry" id="escape">
       <h2>記号自体を書きたいとき</h2>
-      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。</p>
+      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。<code>`</code> も特別なのは <code>}</code> や <code>$</code> の直後だけです。そこで文字として使いたいときは <code>\`</code> と書きます。</p>
     </section>
 
     <section class="entry" id="math">
