@@ -18,7 +18,7 @@ function reachable(file: string, seen = new Set<string>()): Set<string> {
 describe('standalone core (src/lib.ts)', () => {
   it('exposes exactly the published functions', () => {
     expect(Object.keys(core).sort()).toEqual(
-      ['ParseError', 'arrowDrawings', 'branchLines', 'branchStyleOf', 'dashArray', 'figureBounds', 'parseDocument', 'resolveLineStyle', 'defaultLayoutOptions', 'detectConnectors', 'layoutTree', 'parseTree', 'version'].sort(),
+      ['ParseError', 'arrowDrawings', 'branchLines', 'branchStyleOf', 'dashArray', 'figureBounds', 'parseDocument', 'resolveLineStyle', 'defaultLayoutOptions', 'detectConnectors', 'domainShapes', 'layoutTree', 'parseTree', 'pathLines', 'roofTriangle', 'version'].sort(),
     )
   })
 
