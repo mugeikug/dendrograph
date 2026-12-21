@@ -16,7 +16,7 @@ export type PathLineType = LineType | 'wavy'
 /** Explicit style for one `~tag`, written as `\linestyle[shape, headTo, headFrom,
  *  width, lineType]{tag}` after the tree (see `parseDocument` in parser.ts), or with
  *  named values (`\linestyle[to=none, color=gray]{tag}`); what is not given keeps
- *  its default. A `\linestyle[...]{a}{b}` is stored under `linkKey(a, b)`. */
+ *  its default. A `\linestyle[...]{b}{a}` (a line from a to b) is stored under `linkKey(a, b)`. */
 export interface LineStyleSpec {
   shape?: ConnectorShape
   /** Marker at the shallower ("to") end of the connector. */
@@ -30,13 +30,13 @@ export interface LineStyleSpec {
   label?: LineLabel
 }
 
-/** Where the style of a line written `\linestyle[...]{a}{b}` is kept in the styles map. */
+/** Where the style of a line from `from` to `to` (written `\linestyle[...]{to}{from}`) is kept in the styles map. */
 export function linkKey(from: string, to: string): string {
   return `${from}\u0001${to}`
 }
 
 /** A line drawn alongside the branches from one node down to another (or up), written
- *  `\path[...]{a}{b}`. */
+ *  `\path[...]{to}{from}`. */
 export interface PathSpec {
   /** The nodes named `~a` and `~b`. The line starts at `fromPath` and ends at `toPath`;
    *  one of them dominates the other. */
@@ -87,11 +87,30 @@ export function ptToPx(pt: number): number {
 /** SVG `stroke-dasharray` for a line; none for a solid one. Dashed/dotted patterns scale
  *  with the line's own width so a thick dashed line doesn't look like a row of tiny
  *  ticks. Dotted uses a zero-length dash with a round line cap, the standard SVG trick
- *  for evenly-spaced round dots. */
-export function dashArray(lineType: PathLineType, widthPx: number): string | undefined {
+ *  for evenly-spaced round dots. Given the line's length, see `dashPattern`. */
+export function dashArray(lineType: PathLineType, widthPx: number, lengthPx?: number, closed = false): string | undefined {
+  const p = dashPattern(lineType, widthPx, lengthPx, closed)
+  return p && `${round3(p.dash)} ${round3(p.gap)}`
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000
+
+/** The dash and gap (px) of a dashed or dotted line; undefined for a solid or wavy one.
+ *  Given the line's length, the pattern is stretched or squeezed a little so that the
+ *  line starts and ends with a dash (or a dot) and shows at least 3 dashes or 4 dots,
+ *  however short it is (user's choice, 2026-12-22); a closed outline repeats it a whole
+ *  number of times instead. */
+export function dashPattern(lineType: PathLineType, widthPx: number, lengthPx?: number, closed = false): { dash: number; gap: number } | undefined {
   if (lineType === 'solid' || lineType === 'wavy') return undefined
-  if (lineType === 'dashed') return `${widthPx * 4} ${widthPx * 2.5}`
-  return `0 ${widthPx * 2.5}`
+  const dash = lineType === 'dashed' ? 4 * widthPx : 0
+  const gap = 2.5 * widthPx
+  if (lengthPx === undefined || !(lengthPx > 0) || !(gap > 0)) return { dash, gap }
+  const period = dash + gap
+  // An open line holds n dashes and n − 1 gaps: n·dash + (n − 1)·gap = length; a
+  // closed one n of each.
+  const n = Math.max(closed ? 4 : lineType === 'dashed' ? 3 : 4, Math.round((closed ? lengthPx : lengthPx + gap) / period))
+  const s = lengthPx / (closed ? n * period : n * period - gap)
+  return { dash: dash * s, gap: gap * s }
 }
 
 /** Resolves a tag's connector style: the explicit `\linestyle` spec if one was

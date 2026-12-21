@@ -24,6 +24,7 @@ import {
   figureExtent,
   fitCurveThrough,
   nodeGeometry,
+  placeConnectors,
   resolveConnectorRoute,
   routeSamples,
   supersededArrowKey,
@@ -395,5 +396,35 @@ describe('houseShape', () => {
     const pts = [{ x: 0, y: 10 }, { x: 40, y: 30 }, { x: 40, y: 50 }, { x: 0, y: 50 }]
     const h = houseShape(apex, pts)
     expect(h).toEqual([apex, { x: 40, y: 10 }, { x: 40, y: 50 }, { x: 0, y: 50 }, { x: 0, y: 10 }])
+  })
+})
+
+describe('placeConnectors', () => {
+  const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+  const code = [
+    "[~1 [~2 which_{[\\it{q}]}`q~3 [! book]] [~4 C_{[\\it{q}]}`q~5 [! ... [ read [~6 which_{\\[\\it{q}\\]} [! book]]] ...]]]",
+    '\\treesize[33%]',
+    '\\linestyle[shape=square, width=2pt]{2}{6}',
+    '\\linestyle[shape=square, from=arrow, type=dotted, label="=", labelpos=on]{q}',
+  ].join('\n')
+  const doc = parseDocument(code)
+  const layout = layoutTree(doc.tree, opts)
+  const connectors = detectConnectors(doc.tree)
+  const sy = doc.treeSize.height ?? 1
+  const solid = (adj = {}) => placeConnectors(connectors, layout, {}, opts, doc.lineStyles, adj, 1, sy).find((p) => p.style.lineType === 'solid')!
+
+  it('lifts an arrow end that another line runs through, by less than a line', () => {
+    const p = solid()
+    const base = connectorEnds(p.connector, layout, {}, opts, {}, 1, sy).to
+    expect(p.to.x).toBe(base.x)
+    expect(p.to.y).toBeLessThan(base.y)
+    expect(p.to.y).toBeGreaterThanOrEqual(base.y - opts.fontSize)
+  })
+
+  it('leaves an end the user has dragged where it was put', () => {
+    const id = solid().connector.id
+    const base = connectorEnds(solid().connector, layout, {}, opts, {}, 1, sy).to
+    const adj = { [arrowEndKey(id, 'to')]: { dx: 0, dy: 0.001 } }
+    expect(solid(adj).to.y).toBeCloseTo(base.y + 0.001 * sy, 6)
   })
 })

@@ -631,7 +631,7 @@ interface NamedDirective {
 
 const NAMED_DIRECTIVE_RE = /\\(linestyle|path|domain)(?![A-Za-z])/y
 
-/** Reads one `\linestyle[...]{a}` / `\linestyle[...]{a}{b}` / `\path[...]{a}{b}` starting
+/** Reads one `\linestyle[...]{a}` / `\linestyle[...]{to}{from}` / `\path[...]{to}{from}` starting
  *  exactly at `s.pos`, if there is one, and moves `s.pos` past it. The `[...]` may be
  *  left out. */
 function readNamedDirectiveAt(s: ParserState): NamedDirective | null {
@@ -687,8 +687,8 @@ function readNamedDirectiveAt(s: ParserState): NamedDirective | null {
   return { command, args, names, position }
 }
 
-/** Matches the names in `\linestyle{a}{b}` and `\path{a}{b}` to the nodes named `~a`,
- *  `~b`, and records them on the root (`TreeNode.links`, `TreeNode.paths`). */
+/** Matches the names in `\linestyle{to}{from}` and `\path{to}{from}` (the end markers'
+ *  order) to the nodes so named, and records them on the root (`TreeNode.links`, `TreeNode.paths`). */
 function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineStyles: Map<string, LineStyleSpec>) {
   const byName = new Map<string, { path: string; anchor?: string }[]>()
   for (const { name, node, anchor } of namedPlaces(tree)) byName.set(name, [...(byName.get(name) ?? []), { path: node.path, anchor }])
@@ -745,12 +745,14 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
         lineStyles.set(d.names[0], spec)
         continue
       }
-      const from = single(d, d.names[0])
-      const to = single(d, d.names[1])
+      // `{to}{from}`, in the order the end markers are given (`to=` before `from=`).
+      const [toName, fromName] = d.names
+      const from = single(d, fromName)
+      const to = single(d, toName)
       if (from.path === to.path && from.anchor === to.anchor) {
         throw new ParseError('\\linestyle の2つの名前が同じ所を指しています', 'The two names in \\linestyle are the same place', d.position)
       }
-      const key = linkKey(d.names[0], d.names[1])
+      const key = linkKey(fromName, toName)
       lineStyles.set(key, spec)
       const link = {
         fromPath: from.path,
@@ -763,8 +765,9 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
       continue
     }
     // A \path runs along the branches, so a part of a node's text stands for the node.
-    const fromPath = single(d, d.names[0]).path
-    const toPath = single(d, d.names[1]).path
+    // `{to}{from}`, as for \linestyle.
+    const fromPath = single(d, d.names[1]).path
+    const toPath = single(d, d.names[0]).path
     const dominates = (a: string, b: string) => b.startsWith(`${a}-`)
     if (!dominates(fromPath, toPath) && !dominates(toPath, fromPath)) {
       throw new ParseError(

@@ -41,10 +41,10 @@ export interface TreeNode {
    *  child, or a single one for a triangle's outline. Absent when it says nothing. Read
    *  it with `branchStyleOf`. */
   branchStyles?: BranchStyleSpec[]
-  /** Only on the root: the lines written `\linestyle[...]{a}{b}`, from the node named
-   *  `~a` to the one named `~b`. Their style is under `key` in the styles map. */
+  /** Only on the root: the lines written `\linestyle[...]{b}{a}`, from the node named
+   *  `~a` to the one named `~b` (the names in the end markers' order, to then from). Their style is under `key` in the styles map. */
   links?: { fromPath: string; toPath: string; key: string; fromAnchor?: string; toAnchor?: string }[]
-  /** Only on the root: the lines written `\path[...]{a}{b}`. */
+  /** Only on the root: the lines written `\path[...]{to}{from}`. */
   paths?: PathSpec[]
   /** Only on the root: the shapes written `\domain[...]{a}`. */
   domains?: DomainSpec[]

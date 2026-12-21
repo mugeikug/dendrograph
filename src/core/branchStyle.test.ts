@@ -85,7 +85,7 @@ describe('a branch running through an unlabelled node', () => {
 
   it('is one line in Word, the "none" branch being left out', () => {
     expect(wordLines().map((s) => s.lineType)).toEqual(['solid', 'dashed', 'solid', 'solid'])
-    expect(layoutToOoxml(layout, defaultLayoutOptions, {})).toContain('</a:solidFill><a:prstDash val="dash"/></a:ln>')
+    expect(layoutToOoxml(layout, defaultLayoutOptions, {})).toMatch(/<\/a:solidFill><a:custDash><a:ds d="\d+" sp="\d+"\/><\/a:custDash><\/a:ln>/)
   })
 
   it('keeps the angle of its sister branch', () => {

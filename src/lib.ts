@@ -2,7 +2,7 @@
  *  (see docs/core.md). Everything exported here is a published interface: changing the
  *  shape of it, or of the objects it returns, needs a new version number. Nothing
  *  reachable from here may import MathJax, React or Office code. */
-export const version = '0.4.0'
+export const version = '0.4.1'
 
 export { parseTree, parseDocument, ParseError } from './core/parser'
 export { layoutTree, defaultLayoutOptions } from './core/layout'

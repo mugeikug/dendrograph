@@ -1,9 +1,9 @@
 import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { ptToPx, resolveLineStyle, type ConnectorShape, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
+import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 import type { LabelSegment } from '../core/treeModel'
-import { commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { arrowheadSize, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
 import { labelExtentPoints, labelLine, type PlacedLabel } from './lineLabel'
 import { domainDrawings, domainExtentPoints, type DomainDrawing } from './domainGeometry'
 
@@ -628,6 +628,113 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy))
 }
 
+/** A connector as drawn: its ends, its look and its shape. */
+export interface PlacedConnector {
+  connector: Connector
+  from: Point
+  to: Point
+  style: ResolvedLineStyle
+  route: ConnectorRoute
+}
+
+/** Every connector placed and shaped (see `connectorEnds`, `resolveConnectorRoute`).
+ *  Where another connector or a `\path` runs through an end's marker, that end moves up
+ *  towards its word, a pixel at a time, until the other line crosses its shaft instead
+ *  (user's choice, 2026-12-22); it stops short of the text above it, at most a line up.
+ *  An end the user has dragged stays where it was put. The one function every renderer
+ *  goes through, so that the screen, Word and dendrograph-core agree. */
+export function placeConnectors(
+  connectors: Connector[],
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  lineStyles: Map<string, LineStyleSpec>,
+  arrowAdjustments: ArrowAdjustments,
+  scaleX = 1,
+  scaleY = 1,
+): PlacedConnector[] {
+  if (connectors.length === 0) return []
+  const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
+  const treeHeight = layout.height * scaleY
+  const shape = (connector: Connector, from: Point, to: Point) =>
+    resolveConnectorRoute(connector.id, resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape, from, to, arrowAdjustments, obstacles, treeHeight, scaleX, scaleY)
+  const placed: PlacedConnector[] = connectors.map((connector) => {
+    const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
+    return { connector, from, to, style: resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt), route: shape(connector, from, to) }
+  })
+  // The other lines, as segments with the half width they are drawn with.
+  const lineSegments = (points: Point[], half: number) => points.slice(1).map((b, i) => ({ a: points[i], b, half }))
+  const pathLines = pathDrawings(layout, opts, adjustments, scaleX, scaleY).flatMap((p) => p.runs.flatMap((run) => lineSegments(run, p.widthPx / 2)))
+  const connectorLines = (c: PlacedConnector) => lineSegments(routeSamples(c.from, c.to, c.route), c.style.widthPx / 2)
+  for (const i of placed.keys()) {
+    for (const which of ['to', 'from'] as const) {
+      const c = placed[i]
+      const kind = which === 'to' ? c.style.headTo : c.style.headFrom
+      if (kind === 'none' || arrowAdjustments[arrowEndKey(c.connector.id, which)]) continue
+      const others = [...pathLines, ...placed.flatMap((o, j) => (j === i ? [] : connectorLines(o)))]
+      if (others.length === 0) continue
+      const start = c[which]
+      // Only an end its line comes up to, under a word, moves up.
+      const towards = (p: PlacedConnector) => {
+        const s = routeSamples(p.from, p.to, p.route)
+        const far = which === 'to' ? [...s].reverse() : s
+        const end = p[which]
+        const before = far.find((q) => Math.hypot(q.x - end.x, q.y - end.y) > 1) ?? far[far.length - 1]
+        const len = Math.hypot(end.x - before.x, end.y - before.y) || 1
+        return { x: (end.x - before.x) / len, y: (end.y - before.y) / len }
+      }
+      if (towards(c).y > -0.5) continue
+      const size = markerSize(kind, c.style.widthPx)
+      const half = size.width / 2
+      // The tip may come up to just below the baseline of the text above it.
+      const top = Math.max(
+        start.y - opts.fontSize,
+        ...obstacles.boxes
+          .filter((b) => b.y2 <= start.y && b.x1 < start.x + half && b.x2 > start.x - half)
+          .map((b) => b.y2 - opts.fontSize * 0.25 + opts.fontSize * 0.1 + size.ahead),
+      )
+      // Whether another line comes within a pixel (and its own half width) of the marker,
+      // taken as the box from its tip back to its base.
+      const hit = (p: PlacedConnector) => {
+        const d = towards(p)
+        const end = p[which]
+        return others.some((s) => {
+          const m = s.half + 1
+          const steps = Math.max(1, Math.ceil(Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)))
+          for (let k = 0; k <= steps; k++) {
+            const q = { x: s.a.x + ((s.b.x - s.a.x) * k) / steps - end.x, y: s.a.y + ((s.b.y - s.a.y) * k) / steps - end.y }
+            const along = q.x * d.x + q.y * d.y
+            const across = Math.abs(q.x * d.y - q.y * d.x)
+            if (along <= size.ahead + m && along >= -size.behind - m && across <= half + m) return true
+          }
+          return false
+        })
+      }
+      let moved = c
+      for (let y = start.y; hit(moved) && y - 1 >= top; ) {
+        y -= 1
+        const end = { x: start.x, y }
+        const from = which === 'from' ? end : moved.from
+        const to = which === 'to' ? end : moved.to
+        moved = { ...moved, from, to, route: shape(c.connector, from, to) }
+      }
+      if (!hit(moved)) placed[i] = moved
+    }
+  }
+  return placed
+}
+
+/** How far an end marker reaches ahead of the line's end and behind it, and how wide it
+ *  is (px), as `MarkerDefs` draws it: an arrow's tip a fifth past the end. */
+function markerSize(kind: Exclude<EndMarker, 'none'>, widthPx: number): { ahead: number; behind: number; width: number } {
+  if (kind === 'arrow') {
+    const s = arrowheadSize(widthPx)
+    return { ahead: 0.2 * s, behind: 0.8 * s, width: s * 0.8 }
+  }
+  const r = 1.75 * widthPx
+  return { ahead: r, behind: r, width: 2 * r }
+}
+
 export interface Extent {
   minX: number
   minY: number
@@ -676,13 +783,8 @@ export function figureExtent(
       e.maxY = Math.max(e.maxY, p.y + m)
     }
   }
-  if (connectors.length === 0) return e
-  const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
-  for (const connector of connectors) {
-    const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
-    const shape = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape
-    const route = resolveConnectorRoute(connector.id, shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
-    const lineLabel = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).label
+  for (const { from, to, route, style } of placeConnectors(connectors, layout, adjustments, opts, lineStyles, arrowAdjustments, scaleX, scaleY)) {
+    const lineLabel = style.label
     const placed = labelLine([routeCommands(from, to, route)], lineLabel, opts, routeLabelPoint(from, to, route)).label
     if (placed) labelExtentPoints(placed).forEach((p) => extend(p, 2))
     for (const p of routeSamples(from, to, route)) {
@@ -851,12 +953,7 @@ export function arrowDrawings(
   scaleY = 1,
 ): ArrowDrawing[] {
   const opts = { ...defaultLayoutOptions, ...options }
-  if (connectors.length === 0) return []
-  const obstacles = connectorObstacles(layout, {}, opts, scaleX, scaleY)
-  return connectors.map((connector) => {
-    const { from, to } = connectorEnds(connector, layout, {}, opts, {}, scaleX, scaleY)
-    const style = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt)
-    const route = resolveConnectorRoute(connector.id, style.shape, from, to, {}, obstacles, layout.height * scaleY, scaleX, scaleY)
+  return placeConnectors(connectors, layout, {}, opts, lineStyles, {}, scaleX, scaleY).map(({ connector, from, to, style, route }) => {
     const d =
       route.shape === 'square'
         ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`

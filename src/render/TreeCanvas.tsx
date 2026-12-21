@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useRef } from 'react'
+import { forwardRef, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
@@ -6,7 +6,7 @@ import { renderMathToSvg } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { branchStyleOf } from '../core/branchStyle'
 import { dashArray, ptToPx, resolveLineStyle, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
-import { arrowheadSize, commandsPathData, pathDrawings, runCommands } from './pathGeometry'
+import { arrowheadSize, commandsLength, commandsPathData, ellipsePerimeter, pathDrawings, perimeter, runCommands } from './pathGeometry'
 import { domainDrawings } from './domainGeometry'
 import { labelLine } from './lineLabel'
 import {
@@ -15,10 +15,9 @@ import {
   roofGeometry,
   branchStartY,
   treeBranches,
-  resolveConnectorRoute,
   curveHandleOffset,
-  connectorObstacles,
   connectorEnds,
+  placeConnectors,
   arrowEndKey,
   resolvePos,
   routeCommands,
@@ -27,16 +26,19 @@ import {
   type Adjustments,
   type ArrowAdjustments,
   type NodeAdjustment,
+  type PlacedConnector,
 } from './geometry'
 
 export type { Adjustments, NodeAdjustment, ArrowAdjustments, AspectScale } from './geometry'
 
-function strokeProps(widthPt: number, lineType: LineType) {
+/** `lengthPx` (and `closed` for an outline) fit a dash pattern to the line: see
+ *  `dashPattern`. */
+function strokeProps(widthPt: number, lineType: LineType, lengthPx?: number, closed = false) {
   const strokeWidth = ptToPx(widthPt)
   return {
     stroke: 'black',
     strokeWidth,
-    strokeDasharray: dashArray(lineType, strokeWidth),
+    strokeDasharray: dashArray(lineType, strokeWidth, lengthPx, closed),
     strokeLinecap: lineType === 'dotted' ? ('round' as const) : undefined,
   }
 }
@@ -274,7 +276,7 @@ function DraggableNode({
             <polygon
               points={`${pos.x},${t.apexY} ${pos.x - n.width / 2},${t.baseY} ${pos.x + n.width / 2},${t.baseY}`}
               fill="none"
-              {...strokeProps(outline.widthPt, outline.lineType)}
+              {...strokeProps(outline.widthPt, outline.lineType, perimeter([{ x: pos.x, y: t.apexY }, { x: pos.x - n.width / 2, y: t.baseY }, { x: pos.x + n.width / 2, y: t.baseY }]), true)}
             />
           )}
           {n.node.triangleYield && (
@@ -284,7 +286,7 @@ function DraggableNode({
       )}
       {n.node.roof && outline.lineType !== 'none' && (() => {
         const { apex, left, right } = roofGeometry(n, adjustments, opts, scaleX, scaleY)
-        return <polygon points={`${apex.x},${apex.y} ${left.x},${left.y} ${right.x},${right.y}`} fill="none" {...strokeProps(outline.widthPt, outline.lineType)} />
+        return <polygon points={`${apex.x},${apex.y} ${left.x},${left.y} ${right.x},${right.y}`} fill="none" {...strokeProps(outline.widthPt, outline.lineType, perimeter([apex, left, right]), true)} />
       })()}
     </g>
   )
@@ -401,9 +403,10 @@ function DomainsLayer({
     <g>
       {drawings.map((d, i) => {
         const { fill, line } = d.spec
+        const around = d.kind === 'polygon' ? perimeter(d.points) : d.kind === 'rect' ? 2 * (d.box.w + d.box.h) : ellipsePerimeter(d.box.w / 2, d.box.h / 2)
         const look = {
           fill: fill ? `#${fill}` : 'none',
-          ...(line ? strokeProps(line.widthPt, line.lineType) : {}),
+          ...(line ? strokeProps(line.widthPt, line.lineType, around, true) : {}),
           ...(line ? { stroke: `#${line.color}` } : {}),
         }
         if (d.kind === 'polygon') return <polygon key={i} points={d.points.map((p) => `${p.x},${p.y}`).join(' ')} strokeLinejoin="round" {...look} />
@@ -447,7 +450,7 @@ function PathsLayer({
                 fill="none"
                 stroke={`#${spec.color}`}
                 strokeWidth={widthPx}
-                strokeDasharray={dashArray(spec.lineType, widthPx)}
+                strokeDasharray={dashArray(spec.lineType, widthPx, commandsLength(run))}
                 strokeLinecap={spec.lineType === 'dotted' ? 'round' : undefined}
                 strokeLinejoin="round"
                 markerStart={j === 0 ? markerUrl(spec.headFrom, spec.color, widthPx) : undefined}
@@ -463,48 +466,51 @@ function PathsLayer({
 }
 
 function ConnectorPath({
-  connector,
+  placed,
   layout,
   options,
   adjustments,
-  lineStyles,
   arrowAdjustments,
   onAdjustArrow,
   onResetArrow,
   scaleX,
   scaleY,
 }: {
-  connector: Connector
+  placed: PlacedConnector
   layout: LayoutResult
   options: LayoutOptions
   adjustments: Adjustments
-  lineStyles: Map<string, LineStyleSpec>
   arrowAdjustments: ArrowAdjustments
   onAdjustArrow: (id: string, adjustment: NodeAdjustment) => void
   onResetArrow: (id: string) => void
   scaleX: number
   scaleY: number
 }) {
-  const { from, to } = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)
-  const resolved = resolveLineStyle(connector.tag, lineStyles, options.branchWidthPt)
-  const obstacles = useMemo(
-    () => connectorObstacles(layout, adjustments, options, scaleX, scaleY),
-    [layout, adjustments, options, scaleX, scaleY],
-  )
-  const route = resolveConnectorRoute(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+  const { connector, from, to, style: resolved, route } = placed
   // One drag mechanism for all three handles: the curve's handle (or a square
   // connector's bus point) and the two ends (keyed by `arrowEndKey`). Each stores an
   // offset from its automatic position; double-clicking a handle drops that offset again.
   const dragState = useRef<{ key: string; pointerId: number; startClientX: number; startClientY: number; startAdj: NodeAdjustment } | null>(null)
+  // The handles show only while the pointer is near the line (or dragging one), so that
+  // they hide nothing the rest of the time.
+  const [near, setNear] = useState(false)
+  const [dragging, setDragging] = useState(false)
 
-  const handleProps = (key: string) => ({
+  const handleProps = (key: string, which?: 'from' | 'to') => ({
     className: 'dg-handle',
     style: { cursor: 'grab' },
     onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
       e.stopPropagation()
-      const current = (key === route.handleKey && route.shape === 'curve' ? curveHandleOffset(connector.id, arrowAdjustments, scaleX, scaleY) : arrowAdjustments[key]) ?? { dx: 0, dy: 0 }
+      let current = (key === route.handleKey && route.shape === 'curve' ? curveHandleOffset(connector.id, arrowAdjustments, scaleX, scaleY) : arrowAdjustments[key]) ?? { dx: 0, dy: 0 }
+      if (which && !arrowAdjustments[key]) {
+        // An end moved clear of another line (see `placeConnectors`) starts its drag where it is drawn.
+        const base = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)[which]
+        const drawn = which === 'from' ? from : to
+        current = { dx: (drawn.x - base.x) / scaleX, dy: (drawn.y - base.y) / scaleY }
+      }
       dragState.current = { key, pointerId: e.pointerId, startClientX: e.clientX, startClientY: e.clientY, startAdj: current }
       e.currentTarget.setPointerCapture(e.pointerId)
+      setDragging(true)
     },
     onPointerMove: (e: ReactPointerEvent<SVGElement>) => {
       const drag = dragState.current
@@ -514,7 +520,10 @@ function ConnectorPath({
       onAdjustArrow(key, { dx, dy })
     },
     onPointerUp: (e: ReactPointerEvent<SVGElement>) => {
-      if (dragState.current?.pointerId === e.pointerId) dragState.current = null
+      if (dragState.current?.pointerId === e.pointerId) {
+        dragState.current = null
+        setDragging(false)
+      }
     },
     onDoubleClick: (e: React.MouseEvent<SVGElement>) => {
       e.stopPropagation()
@@ -525,10 +534,12 @@ function ConnectorPath({
   // row (`bend.y`), across to `to`'s x, then up/down to `to` -- only `bend.y` (not
   // bend.x) is used, since the two corners sit at from.x/to.x, not at the handle. A
   // label written `on` the line cuts it in two.
-  const lined = labelLine([routeCommands(from, to, route)], resolved.label, options, routeLabelPoint(from, to, route))
+  const commands = routeCommands(from, to, route)
+  const lined = labelLine([commands], resolved.label, options, routeLabelPoint(from, to, route))
+  const shown = near || dragging ? 1 : 0
 
   return (
-    <g>
+    <g onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}>
       {lined.runs.map((run, j) => (
         <path
           key={j}
@@ -536,36 +547,38 @@ function ConnectorPath({
           fill="none"
           stroke={`#${resolved.color}`}
           strokeWidth={resolved.widthPx}
-          strokeDasharray={dashArray(resolved.lineType, resolved.widthPx)}
+          strokeDasharray={dashArray(resolved.lineType, resolved.widthPx, commandsLength(run))}
           strokeLinecap={resolved.lineType === 'dotted' ? 'round' : undefined}
           markerStart={j === 0 ? markerUrl(resolved.headFrom, resolved.color, resolved.widthPx) : undefined}
           markerEnd={j === lined.runs.length - 1 ? markerUrl(resolved.headTo, resolved.color, resolved.widthPx) : undefined}
         />
       ))}
       {lined.label && <LabelText segments={lined.label.segments} x={lined.label.center.x} y={lined.label.baselineY} fontSize={options.fontSize} opts={options} />}
-      {/* A ring, not a disc: a label is often written right where the handle sits. Its
-          transparent fill still takes the pointer. */}
-      <circle cx={route.handle.x} cy={route.handle.y} r={5} fill="transparent" stroke="#888" strokeOpacity={0.8} strokeWidth={1} {...handleProps(route.handleKey)} />
+      {/* What brings the handles up: a band along the whole line, wider than the line. */}
+      <path className="dg-handle" d={commandsPathData(commands)} fill="none" stroke="transparent" strokeWidth={HOVER_BAND} />
+      {/* Each handle takes the pointer over a disc wider than what is drawn. A ring, not a
+          disc: a label is often written right where the middle handle sits. */}
+      <g {...handleProps(route.handleKey)}>
+        <circle cx={route.handle.x} cy={route.handle.y} r={HANDLE_GRAB} fill="transparent" />
+        <circle cx={route.handle.x} cy={route.handle.y} r={5} fill="none" stroke="#888" strokeOpacity={0.8} strokeWidth={1} opacity={shown} pointerEvents="none" />
+      </g>
       {(['from', 'to'] as const).map((which) => {
         const p = which === 'from' ? from : to
         return (
-          <rect
-            key={which}
-            x={p.x - 3.5}
-            y={p.y - 3.5}
-            width={7}
-            height={7}
-            fill="white"
-            fillOpacity={0.6}
-            stroke="#888"
-            strokeWidth={1}
-            {...handleProps(arrowEndKey(connector.id, which))}
-          />
+          <g key={which} {...handleProps(arrowEndKey(connector.id, which), which)}>
+            <circle cx={p.x} cy={p.y} r={HANDLE_GRAB} fill="transparent" />
+            <rect x={p.x - 3.5} y={p.y - 3.5} width={7} height={7} fill="white" fillOpacity={0.6} stroke="#888" strokeWidth={1} opacity={shown} pointerEvents="none" />
+          </g>
         )
       })}
     </g>
   )
 }
+
+/** How wide the band along a connector is that shows its handles, and how far from a
+ *  handle's middle it can be grabbed (px). */
+const HOVER_BAND = 14
+const HANDLE_GRAB = 9
 
 function ConnectorsLayer({
   connectors,
@@ -590,17 +603,20 @@ function ConnectorsLayer({
   scaleX: number
   scaleY: number
 }) {
-  if (connectors.length === 0) return null
+  const placed = useMemo(
+    () => placeConnectors(connectors, layout, adjustments, options, lineStyles, arrowAdjustments, scaleX, scaleY),
+    [connectors, layout, adjustments, options, lineStyles, arrowAdjustments, scaleX, scaleY],
+  )
+  if (placed.length === 0) return null
   return (
     <g>
-      {connectors.map((connector) => (
+      {placed.map((p) => (
         <ConnectorPath
-          key={connector.id}
-          connector={connector}
+          key={p.connector.id}
+          placed={p}
           layout={layout}
           options={options}
           adjustments={adjustments}
-          lineStyles={lineStyles}
           arrowAdjustments={arrowAdjustments}
           onAdjustArrow={onAdjustArrow}
           onResetArrow={onResetArrow}
@@ -684,7 +700,7 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
               y1={branchStartY(from, start.y, options)}
               x2={end.x}
               y2={end.y}
-              {...strokeProps(widthPt, lineType)}
+              {...strokeProps(widthPt, lineType, Math.hypot(end.x - start.x, end.y - branchStartY(from, start.y, options)))}
             />
           )
         })}

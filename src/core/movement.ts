@@ -79,7 +79,7 @@ export function detectConnectors(tree: TreeNode): Connector[] {
       })
     }
   }
-  // Lines written `\linestyle[...]{a}{b}` go from a to b as written.
+  // Lines written `\linestyle[...]{b}{a}` go from a to b.
   for (const link of tree.links ?? []) {
     connectors.push({
       id: `${placeId(link.fromPath, link.fromAnchor)}=>${placeId(link.toPath, link.toAnchor)}`,

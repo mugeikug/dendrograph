@@ -16,6 +16,53 @@ export function commandPoints(c: PathCommand): Point[] {
   return c.op === 'Q' ? [c.c, c.to] : c.op === 'C' ? [c.c1, c.c2, c.to] : [c.to]
 }
 
+/** How long the drawn line is (curves measured along 16 chords each), for fitting a dash
+ *  pattern to it (see `dashPattern`). */
+export function commandsLength(commands: PathCommand[]): number {
+  let length = 0
+  let at: Point | undefined
+  for (const c of commands) {
+    if (c.op === 'M' || !at) {
+      at = c.to
+      continue
+    }
+    const from: Point = at
+    if (c.op === 'L') {
+      length += Math.hypot(c.to.x - from.x, c.to.y - from.y)
+    } else {
+      let prev = from
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16
+        const u = 1 - t
+        const p =
+          c.op === 'Q'
+            ? { x: u * u * from.x + 2 * u * t * c.c.x + t * t * c.to.x, y: u * u * from.y + 2 * u * t * c.c.y + t * t * c.to.y }
+            : {
+                x: u * u * u * from.x + 3 * u * u * t * c.c1.x + 3 * u * t * t * c.c2.x + t * t * t * c.to.x,
+                y: u * u * u * from.y + 3 * u * u * t * c.c1.y + 3 * u * t * t * c.c2.y + t * t * t * c.to.y,
+              }
+        length += Math.hypot(p.x - prev.x, p.y - prev.y)
+        prev = p
+      }
+    }
+    at = c.to
+  }
+  return length
+}
+
+/** The length round a closed outline through `points`. */
+export function perimeter(points: Point[]): number {
+  return points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length]
+    return sum + Math.hypot(q.x - p.x, q.y - p.y)
+  }, 0)
+}
+
+/** The length round an oval with these half-axes (Ramanujan's approximation). */
+export function ellipsePerimeter(rx: number, ry: number): number {
+  return Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)))
+}
+
 /** A `\path` ready to draw. The line is cut where it passes a node's label, so it comes
  *  in `runs`: the start marker goes on the first run's start, the end marker on the last
  *  run's end. */

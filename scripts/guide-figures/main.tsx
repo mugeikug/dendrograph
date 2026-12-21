@@ -11,9 +11,10 @@ import { canvasMeasureText } from '../../src/core/textWidth'
 import { TreeCanvas } from '../../src/render/TreeCanvas'
 
 const noop = () => {}
-const examples: { name: string; code: string }[] = await (await fetch('examples.json')).json()
+// `handles: true` keeps the drag handles, to see a figure as the editor shows it.
+const examples: { name: string; code: string; handles?: boolean }[] = await (await fetch('examples.json')).json()
 const out: Record<string, string> = {}
-for (const { name, code } of examples) {
+for (const { name, code, handles } of examples) {
   const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(code)
   const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1 }
   const layout = layoutTree(tree, options)
@@ -42,7 +43,9 @@ for (const { name, code } of examples) {
   const svg = host.querySelector('svg')!.cloneNode(true) as SVGSVGElement
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   svg.removeAttribute('style')
-  svg.querySelectorAll('.dg-handle').forEach((el) => el.remove())
+  if (!handles) svg.querySelectorAll('.dg-handle').forEach((el) => el.remove())
+  // As when the pointer is over every line.
+  else svg.querySelectorAll('.dg-handle [opacity="0"]').forEach((el) => el.setAttribute('opacity', '1'))
   // The notation it was drawn from, so a test can tell when a figure is out of date.
   const desc = document.createElementNS('http://www.w3.org/2000/svg', 'desc')
   desc.textContent = code

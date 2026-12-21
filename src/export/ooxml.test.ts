@@ -176,7 +176,7 @@ describe('layoutToOoxml', () => {
       const lineStyles = parseLineStyles(source)
       const layout = layoutTree(parseTree(source), opts)
       const xml = layoutToOoxml(layout, opts, {}, connectors, lineStyles)
-      expect(xml).toContain('<a:prstDash val="dash"/>')
+      expect(xml).toMatch(/<a:custDash><a:ds d="\d+" sp="\d+"\/><\/a:custDash>/)
       // 3pt -> px -> EMU should noticeably exceed the ~1pt default branch width.
       const lnWidths = [...xml.matchAll(/<a:ln w="(\d+)">/g)].map((m) => Number(m[1]))
       expect(Math.max(...lnWidths)).toBeGreaterThan(lnWidths[0] * 2)
@@ -279,7 +279,7 @@ describe('triangle apex', () => {
 
 describe('\\path in Word', () => {
   it('draws each run of a path as a custom line in its color, cut at labels', () => {
-    const doc = parseDocument('[CP~a [C\' [C c] [TP~b t]]]\n\\path[to=arrow, type=wavy, color=red]{a}{b}')
+    const doc = parseDocument('[CP~a [C\' [C c] [TP~b t]]]\n\\path[to=arrow, type=wavy, color=red]{b}{a}')
     const layout = layoutTree(doc.tree, opts)
     const shapes = buildTreeShapes(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
     const paths = shapes.shapes.filter((s) => s.kind === 'path')
@@ -293,7 +293,7 @@ describe('\\path in Word', () => {
   })
 
   it('draws square markers as filled squares, and circles as Word line ends', () => {
-    const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{a}{b}\n\\linestyle[from=square]{a}{b}')
+    const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{b}{a}\n\\linestyle[from=square]{b}{a}')
     const layout = layoutTree(doc.tree, opts)
     const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
     expect(countOccurrences(xml, '<a:headEnd type="oval"')).toBe(1)

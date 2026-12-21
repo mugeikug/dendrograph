@@ -3,8 +3,8 @@ import { measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutRes
 import { renderMathToOmml } from '../core/mathRender'
 import type { Connector } from '../core/movement'
 import { branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
-import { commandPoints, pathDrawings, runCommands, type PathCommand } from '../render/pathGeometry'
+import { dashPattern, ptToPx, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
+import { commandPoints, commandsLength, ellipsePerimeter, pathDrawings, perimeter, runCommands, type PathCommand } from '../render/pathGeometry'
 import { domainDrawings } from '../render/domainGeometry'
 import { labelLine, type PlacedLabel } from '../render/lineLabel'
 import {
@@ -12,11 +12,9 @@ import {
   triangleGeometry,
   roofGeometry,
   treeBranches,
-  resolveConnectorRoute,
   routeCommands,
   routeLabelPoint,
-  connectorObstacles,
-  connectorEnds,
+  placeConnectors,
   resolvePos,
   figureExtent,
   curveSegments,
@@ -138,9 +136,19 @@ export interface TreeShapes {
   shapes: ShapeSpec[]
 }
 
-/** Goes right after the line's fill in `a:ln` (the schema fixes the order). */
-function dashXml(lineType: PathLineType): string {
-  return lineType === 'solid' || lineType === 'wavy' ? '' : `<a:prstDash val="${lineType === 'dashed' ? 'dash' : 'sysDot'}"/>`
+/** Goes right after the line's fill in `a:ln` (the schema fixes the order). The same
+ *  pattern as the SVG, fitted to the line's length (see `dashPattern`): Word measures a
+ *  custom dash in thousandths of a percent of the line's width, so any unit will do for
+ *  `widthEmu` and `lengthEmu` as long as it is the same. */
+function dashXml(lineType: PathLineType, widthEmu: number, lengthEmu: number, closed = false): string {
+  const p = dashPattern(lineType, widthEmu, lengthEmu, closed)
+  if (!p) return ''
+  const pct = (v: number) => Math.max(1, Math.round((v / widthEmu) * 100000))
+  // Word counts a round cap into the dash and out of the space (seen in its PDF export:
+  // a dash of d is drawn d − width long, with caps), so a round dot is a dash one width
+  // long, and the space between dots is the step from dot to dot less that width.
+  if (lineType === 'dotted') return `<a:custDash><a:ds d="100000" sp="${pct(p.gap - widthEmu)}"/></a:custDash>`
+  return `<a:custDash><a:ds d="${pct(p.dash)}" sp="${pct(p.gap)}"/></a:custDash>`
 }
 
 /** A line end in Word: an arrowhead or a dot. A square has no line end of its own and is
@@ -190,7 +198,7 @@ function customLineSpPr(commands: PathCommand[], squares: Point[][], headFrom: E
     ${squares.length > 0 ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>` : '<a:noFill/>'}
     <a:ln w="${strokeWidthEmu}"${lineType === 'dotted' ? ' cap="rnd"' : ''}>
       <a:solidFill><a:srgbClr val="${color}"/></a:solidFill>
-      ${dashXml(lineType)}
+      ${dashXml(lineType, strokeWidthEmu, commandsLength(commands))}
       ${lineEndXml('headEnd', headFrom)}
       ${lineEndXml('tailEnd', headTo)}
     </a:ln>
@@ -210,7 +218,7 @@ export function spPrBody(s: ShapeSpec): string {
       return `
     <a:xfrm${flip}><a:off x="${left}" y="${top}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>
     <a:prstGeom prst="line"><a:avLst/></a:prstGeom>
-    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType)}</a:ln>
+    <a:ln w="${s.strokeWidthEmu}"${s.lineType === 'dotted' ? ' cap="rnd"' : ''}><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType, s.strokeWidthEmu, Math.hypot(s.x2 - s.x1, s.y2 - s.y1))}</a:ln>
   `
     }
     case 'triangle':
@@ -218,7 +226,7 @@ export function spPrBody(s: ShapeSpec): string {
     <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
     <a:prstGeom prst="triangle"><a:avLst/></a:prstGeom>
     <a:noFill/>
-    <a:ln w="${s.strokeWidthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType)}</a:ln>
+    <a:ln w="${s.strokeWidthEmu}"${s.lineType === 'dotted' ? ' cap="rnd"' : ''}><a:solidFill><a:srgbClr val="000000"/></a:solidFill>${dashXml(s.lineType, s.strokeWidthEmu, s.w + 2 * Math.hypot(s.w / 2, s.h), true)}</a:ln>
   `
     case 'text':
       return `
@@ -239,8 +247,9 @@ export function spPrBody(s: ShapeSpec): string {
             '<a:close/></a:path></a:pathLst></a:custGeom>'
           : `<a:prstGeom prst="${s.geom}"><a:avLst/></a:prstGeom>`
       const fill = s.fill ? `<a:solidFill><a:srgbClr val="${s.fill}"/></a:solidFill>` : '<a:noFill/>'
+      const around = s.geom === 'polygon' ? perimeter(s.points) : s.geom === 'rect' ? 2 * (s.w + s.h) : ellipsePerimeter(s.w / 2, s.h / 2)
       const line = s.line
-        ? `<a:ln w="${s.line.widthEmu}"><a:solidFill><a:srgbClr val="${s.line.color}"/></a:solidFill>${dashXml(s.line.lineType)}<a:round/></a:ln>`
+        ? `<a:ln w="${s.line.widthEmu}"${s.line.lineType === 'dotted' ? ' cap="rnd"' : ''}><a:solidFill><a:srgbClr val="${s.line.color}"/></a:solidFill>${dashXml(s.line.lineType, s.line.widthEmu, around, true)}<a:round/></a:ln>`
         : '<a:ln><a:noFill/></a:ln>'
       return `
     <a:xfrm><a:off x="${s.x}" y="${s.y}"/><a:ext cx="${s.w}" cy="${s.h}"/></a:xfrm>
@@ -629,11 +638,7 @@ export function buildTreeShapes(
     pushLabel(lined.label)
   }
 
-  const obstacles = connectors.length > 0 ? connectorObstacles(layout, adjustments, layoutOptions, scaleX, scaleY) : undefined
-  for (const connector of connectors) {
-    const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
-    const resolved = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt)
-    const route = resolveConnectorRoute(connector.id, resolved.shape, from, to, arrowAdjustments, obstacles, layout.height * scaleY, scaleX, scaleY)
+  for (const { from, to, style: resolved, route } of placeConnectors(connectors, layout, adjustments, layoutOptions, lineStyles, arrowAdjustments, scaleX, scaleY)) {
     const lined = labelLine([routeCommands(from, to, route)], resolved.label, layoutOptions, routeLabelPoint(from, to, route))
     pushLabel(lined.label)
     if (lined.label && resolved.label?.position === 'on') {
