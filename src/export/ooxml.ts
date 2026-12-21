@@ -12,12 +12,14 @@ import {
   connectorObstacles,
   connectorEnds,
   resolvePos,
+  figureExtent,
+  curveSegments,
   type Adjustments,
   type ArrowAdjustments,
   type Point,
 } from '../render/geometry'
 
-const EMU_PER_PX = 9525 // 914400 EMU/inch ÷ 96 px/inch (CSS px)
+const EMU_PER_PX = 9525 // 914400 EMU/inch ﾃｷ 96 px/inch (CSS px)
 
 export interface OoxmlExportOptions {
   padding?: number
@@ -176,13 +178,13 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
 </wps:wsp>`
 }
 
-/** A connector between two nodes: `curve` is a quadratic-bezier `custGeom` path
- *  (`a:quadBezTo`) through `bend` (its control point); `square` is a 3-segment
- *  コ-shaped staple (`a:lnTo` x3) -- down from `from` to `bend`'s y (the shared "bus"
+/** A connector between two nodes: `curve` is a `custGeom` path of `a:cubicBezTo`
+ *  pieces (see `curveSegments`, which `bend` shapes); `square` is a 3-segment
+ *  繧ｳ-shaped staple (`a:lnTo` x3) -- down from `from` to `bend`'s y (the shared "bus"
  *  row), across, then up/down to `to` (only `bend.y` is used; the two actual corners
  *  sit at `from.x`/`to.x`, not at `bend.x` -- see `defaultElbowBusPoint`).
  *  `from`/`bend`/`to` are all in EMU, already in the group's shared coordinate space
- *  (see `emu()` in `layoutToOoxml`). The path's local `w`/`h` are set equal to the
+ *  (see `emuX()`/`emuY()` in `buildTreeShapes`). The path's local `w`/`h` are set equal to the
  *  shape's own EMU extent, so path coordinates can be used as EMU directly (verified
  *  against the ECMA-376 Part 3 Primer: this makes the path's local coordinate system
  *  1:1 with the shape's own, no extra scaling needed). `headFrom`/`headTo` put an
@@ -201,19 +203,20 @@ function connectorSpPrBody(
 ): string {
   const corner1: Point = { x: from.x, y: bend.y }
   const corner2: Point = { x: to.x, y: bend.y }
-  const allPoints = shape === 'square' ? [from, corner1, corner2, to] : [from, bend, to]
+  const segments = shape === 'square' ? [] : curveSegments(from, to, bend)
+  const allPoints = shape === 'square' ? [from, corner1, corner2, to] : [from, ...segments.flatMap((s) => [s.c1, s.c2, s.to])]
   const minX = Math.min(...allPoints.map((p) => p.x))
   const minY = Math.min(...allPoints.map((p) => p.y))
   const w = Math.max(1, Math.max(...allPoints.map((p) => p.x)) - minX)
   const h = Math.max(1, Math.max(...allPoints.map((p) => p.y)) - minY)
   const local = (p: Point) => ({ x: Math.round(p.x - minX), y: Math.round(p.y - minY) })
   const lFrom = local(from)
-  const lBend = local(bend)
   const lTo = local(to)
   const pathBody =
     shape === 'square'
       ? `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo><a:lnTo><a:pt x="${local(corner1).x}" y="${local(corner1).y}"/></a:lnTo><a:lnTo><a:pt x="${local(corner2).x}" y="${local(corner2).y}"/></a:lnTo><a:lnTo><a:pt x="${lTo.x}" y="${lTo.y}"/></a:lnTo>`
-      : `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo><a:quadBezTo><a:pt x="${lBend.x}" y="${lBend.y}"/><a:pt x="${lTo.x}" y="${lTo.y}"/></a:quadBezTo>`
+      : `<a:moveTo><a:pt x="${lFrom.x}" y="${lFrom.y}"/></a:moveTo>` +
+        segments.map((s) => `<a:cubicBezTo>${[s.c1, s.c2, s.to].map((p) => `<a:pt x="${local(p).x}" y="${local(p).y}"/>`).join('')}</a:cubicBezTo>`).join('')
   const headEndType = headFrom === 'arrow' ? 'triangle' : 'none'
   const tailEndType = headTo === 'arrow' ? 'triangle' : 'none'
   return `
@@ -335,10 +338,13 @@ export function buildTreeShapes(
     branchesByPath.set(path, [...(branchesByPath.get(path) ?? []), line])
   }
 
-  const px = (v: number) => v + padding
-  const emu = (v: number) => Math.round(px(v) * EMU_PER_PX) // absolute position (includes padding offset)
+  // Shapes are placed after the extent is known: an arrow may swing out left of or above
+  // the tree, and the group then starts there.
+  const origin = figureExtent(layout, connectors, layoutOptions, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY)
+  const emuX = (v: number) => Math.round((v + padding - origin.minX) * EMU_PER_PX) // absolute position (includes padding offset)
+  const emuY = (v: number) => Math.round((v + padding - origin.minY) * EMU_PER_PX)
   const emuSize = (v: number) => Math.round(v * EMU_PER_PX) // width/height (no padding offset)
-  const emuPoint = (p: { x: number; y: number }) => ({ x: emu(p.x), y: emu(p.y) })
+  const emuPoint = (p: { x: number; y: number }) => ({ x: emuX(p.x), y: emuY(p.y) })
 
   const shapes: ShapeSpec[] = []
   let nextId = 2 // id 1 is reserved for the outer wp:docPr
@@ -362,7 +368,7 @@ export function buildTreeShapes(
 
     for (const { to, widthPt, lineType } of branchesByPath.get(n.node.path) ?? []) {
       const end = resolvePos(to, adjustments, scaleX, scaleY)
-      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emu(pos.x), y1: emu(edgeStartY), x2: emu(end.x), y2: emu(end.y), strokeWidthEmu: strokeEmu(widthPt), lineType })
+      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emuX(pos.x), y1: emuY(edgeStartY), x2: emuX(end.x), y2: emuY(end.y), strokeWidthEmu: strokeEmu(widthPt), lineType })
     }
 
     if (hasLabel) {
@@ -376,8 +382,8 @@ export function buildTreeShapes(
         id: nextId++,
         name: 'Label',
         segments: n.node.label,
-        x: emu(pos.x - n.width / 2),
-        y: emu(g.topY),
+        x: emuX(pos.x - n.width / 2),
+        y: emuY(g.topY),
         w: emuSize(n.width),
         h: emuSize(labelHeight),
       })
@@ -390,11 +396,11 @@ export function buildTreeShapes(
         kind: 'triangle',
         id: nextId++,
         name: 'Triangle',
-        x: emu(pos.x - n.width / 2),
+        x: emuX(pos.x - n.width / 2),
         // Apex level with where the sister edges start (`edgeStartY`, which sits a
         // little below `childEdgeY` in Word for label clearance), not at the bare
         // `childEdgeY`, or the triangle pokes up above its sisters' branches.
-        y: emu(edgeStartY),
+        y: emuY(edgeStartY),
         w: emuSize(n.width),
         h: emuSize(Math.max(baseY - edgeStartY, 1)),
         strokeWidthEmu: strokeEmu(widthPt),
@@ -406,8 +412,8 @@ export function buildTreeShapes(
           id: nextId++,
           name: 'Yield',
           segments: n.node.triangleYield,
-          x: emu(pos.x - n.width / 2),
-          y: emu(baseY),
+          x: emuX(pos.x - n.width / 2),
+          y: emuY(baseY),
           w: emuSize(n.width),
           h: emuSize(layoutOptions.fontSize * 1.5),
         })
@@ -440,18 +446,9 @@ export function buildTreeShapes(
     })
   }
 
-  const contentHeight = Math.max(
-    layout.height * scaleY,
-    ...connectors.flatMap((connector) => {
-      const { from, to } = connectorEnds(connector, layout, adjustments, layoutOptions, arrowAdjustments, scaleX, scaleY)
-      const shape = resolveLineStyle(connector.tag, lineStyles, layoutOptions.branchWidthPt).shape
-      const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
-      return [from.y, to.y, bend.y]
-    }),
-  )
-
-  const widthEmu = Math.round((layout.width * scaleX + padding * 2) * EMU_PER_PX)
-  const heightEmu = Math.round((contentHeight + padding * 2) * EMU_PER_PX)
+  const extent = figureExtent(layout, connectors, layoutOptions, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY)
+  const widthEmu = Math.round((extent.maxX - extent.minX + padding * 2) * EMU_PER_PX)
+  const heightEmu = Math.round((extent.maxY - extent.minY + padding * 2) * EMU_PER_PX)
 
   return { groupName, widthEmu, heightEmu, shapes }
 }

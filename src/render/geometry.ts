@@ -1,6 +1,7 @@
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import type { ConnectorShape } from '../core/lineStyle'
+import { resolveLineStyle, type ConnectorShape, type LineStyleSpec } from '../core/lineStyle'
+import type { Connector } from '../core/movement'
 
 export interface NodeAdjustment {
   dx: number
@@ -81,14 +82,76 @@ export interface Point {
   y: number
 }
 
-/** Gap between the bottom of a node's content and a movement arrow's end. */
+/** Gap between the lowest terminal under a phrase and a movement arrow's end:
+ *  this many px plus `PHRASE_ANCHOR_LINES` lines (user's choice, 2026-12-21). */
 const ARROW_ANCHOR_GAP = 4
+const PHRASE_ANCHOR_LINES = 0.5
+
+/** Gap below a plain leaf (a trace, usually) and the arrow end attached to it. */
+const LEAF_ANCHOR_GAP = 7
+
+/** One cubic piece of a curve, starting where the previous one (or the curve) ends. */
+export interface CurveSegment {
+  c1: Point
+  c2: Point
+  to: Point
+}
+
+/** A movement arrow's curve as cubic pieces. The bend point is the handle the user drags;
+ *  the curve is the circular arc through both ends and the midpoint of the quadratic
+ *  curve that has the bend point as its control point, so it bends evenly all along
+ *  (chosen over the plain quadratic curve by the user, 2026-12-21). A nearly straight
+ *  one is that quadratic curve, written as a cubic. */
+export function curveSegments(from: Point, to: Point, bend: Point): CurveSegment[] {
+  const quad = (): CurveSegment[] => [{
+    c1: { x: from.x + ((bend.x - from.x) * 2) / 3, y: from.y + ((bend.y - from.y) * 2) / 3 },
+    c2: { x: to.x + ((bend.x - to.x) * 2) / 3, y: to.y + ((bend.y - to.y) * 2) / 3 },
+    to,
+  }]
+  const mid = { x: (from.x + 2 * bend.x + to.x) / 4, y: (from.y + 2 * bend.y + to.y) / 4 }
+  // Circle through from, mid, to.
+  const ax = from.x, ay = from.y, bx = mid.x, by = mid.y, cx = to.x, cy = to.y
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+  const chord = Math.hypot(cx - ax, cy - ay)
+  if (Math.abs(d) < 1e-6 * Math.max(1, chord * chord)) return quad() // (almost) straight
+  const sq = (x: number, y: number) => x * x + y * y
+  const ox = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+  const oy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+  const r = Math.hypot(ax - ox, ay - oy)
+  const angle = (p: Point) => Math.atan2(p.y - oy, p.x - ox)
+  // Sweep from `from` to `to` in the direction that passes through `mid`.
+  const norm = (a: number) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+  const a0 = angle(from)
+  const ccw = norm(angle(mid) - a0) < norm(angle(to) - a0)
+  const sweep = ccw ? norm(angle(to) - a0) : -norm(a0 - angle(to))
+  const pieces = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2)))
+  const step = sweep / pieces
+  const k = (4 / 3) * Math.tan(step / 4) * r
+  const segments: CurveSegment[] = []
+  for (let i = 0; i < pieces; i++) {
+    const t0 = a0 + step * i
+    const t1 = t0 + step
+    const p0 = { x: ox + r * Math.cos(t0), y: oy + r * Math.sin(t0) }
+    const p1 = i === pieces - 1 ? to : { x: ox + r * Math.cos(t1), y: oy + r * Math.sin(t1) }
+    segments.push({
+      c1: { x: p0.x - k * Math.sin(t0), y: p0.y + k * Math.cos(t0) },
+      c2: { x: p1.x + k * Math.sin(t1), y: p1.y - k * Math.cos(t1) },
+      to: p1,
+    })
+  }
+  return segments
+}
+
+/** SVG path data for a curve from `from` (see `curveSegments`). */
+export function curvePathData(from: Point, to: Point, bend: Point): string {
+  return `M ${from.x},${from.y}` + curveSegments(from, to, bend).map((s) => ` C ${s.c1.x},${s.c1.y} ${s.c2.x},${s.c2.y} ${s.to.x},${s.to.y}`).join('')
+}
 
 /** Where a movement arrow attaches to a node.
- *  - A plain leaf (e.g. a trace): just below its own label, as before.
+ *  - A plain leaf (e.g. a trace): 7px below its own label.
  *  - A phrase (anything with children, or a triangle): horizontally on the line that
  *    splits the smallest box holding the whole subtree 2:3 (left:right); vertically
- *    ~1.25 lines below the lowest terminal that this vertical line crosses (falling back to the
+ *    4px + half a line below the lowest terminal that this vertical line crosses (falling back to the
  *    terminal nearest to it when the line runs through a gap between terminals).
  *    So the arrow may reach up into the phrase's box, ending under the phrase's middle
  *    rather than under its lowest (possibly far off-center) content -- which reads
@@ -130,11 +193,11 @@ export function arrowAnchor(
   // (user's preference, 2026-12-11). A leaf's box is just itself, so use its center.
   const isPhrase = n.children.length > 0 || n.node.isTriangle
   const x = isPhrase ? left + (right - left) * 0.4 : (left + right) / 2
-  if (!isPhrase) return { x, y: terminals[0].bottom + ARROW_ANCHOR_GAP }
+  if (!isPhrase) return { x, y: terminals[0].bottom + LEAF_ANCHOR_GAP }
   const distance = (t: { left: number; right: number }) => (x < t.left ? t.left - x : x > t.right ? x - t.right : 0)
   const nearest = Math.min(...terminals.map(distance))
   const bottom = Math.max(...terminals.filter((t) => distance(t) === nearest).map((t) => t.bottom))
-  return { x, y: bottom + ARROW_ANCHOR_GAP + opts.fontSize * 1.5 }
+  return { x, y: bottom + ARROW_ANCHOR_GAP + opts.fontSize * PHRASE_ANCHOR_LINES }
 }
 
 /** Keys in `arrowAdjustments` for a connector's start/end-point nudges. They live in
@@ -234,6 +297,10 @@ export function resolveConnectorBendPoint(
 export interface Obstacles {
   boxes: { x1: number; y1: number; x2: number; y2: number }[]
   segments: { a: Point; b: Point }[]
+  /** The tree's own left and right edges: a connector going past them makes the figure
+   *  wider, so among equally clear routes the one staying inside wins. */
+  minX?: number
+  maxX?: number
 }
 
 export function connectorObstacles(
@@ -275,7 +342,7 @@ export function connectorObstacles(
     const pos = resolvePos(from, adjustments, scaleX, scaleY)
     segments.push({ a: { x: pos.x, y: branchStartY(from, pos.y, opts) }, b: resolvePos(to, adjustments, scaleX, scaleY) })
   }
-  return { boxes, segments }
+  return { boxes, segments, minX: 0, maxX: layout.width * scaleX }
 }
 
 function distanceToSegment(p: Point, a: Point, b: Point): number {
@@ -286,8 +353,47 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy))
 }
 
+export interface Extent {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+/** The box the tree and its connectors take up, in the same coordinates as node
+ *  positions: it can reach left of or above 0, where a connector swings out. */
+export function figureExtent(
+  layout: LayoutResult,
+  connectors: Connector[],
+  opts: LayoutOptions,
+  adjustments: Adjustments,
+  lineStyles: Map<string, LineStyleSpec>,
+  arrowAdjustments: ArrowAdjustments,
+  scaleX = 1,
+  scaleY = 1,
+): Extent {
+  const e: Extent = { minX: 0, minY: 0, maxX: layout.width * scaleX, maxY: layout.height * scaleY }
+  if (connectors.length === 0) return e
+  const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
+  // Leave room for an arrowhead or a line sticking out past the outermost point.
+  const margin = 6
+  for (const connector of connectors) {
+    const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
+    const shape = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape
+    const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
+    const points = shape === 'square' ? [from, { x: from.x, y: bend.y }, { x: to.x, y: bend.y }, to] : connectorSamples(shape, from, to, bend)
+    for (const p of points) {
+      e.minX = Math.min(e.minX, p.x - margin)
+      e.maxX = Math.max(e.maxX, p.x + margin)
+      e.minY = Math.min(e.minY, p.y - margin)
+      e.maxY = Math.max(e.maxY, p.y)
+    }
+  }
+  return e
+}
+
 /** Points along a connector, as drawn for the given bend point. */
-function connectorSamples(shape: ConnectorShape, from: Point, to: Point, bend: Point): Point[] {
+export function connectorSamples(shape: ConnectorShape, from: Point, to: Point, bend: Point): Point[] {
   const pts: Point[] = []
   if (shape === 'square') {
     const legs: [Point, Point][] = [
@@ -301,11 +407,18 @@ function connectorSamples(shape: ConnectorShape, from: Point, to: Point, bend: P
     }
     return pts
   }
-  const steps = 80
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const u = 1 - t
-    pts.push({ x: u * u * from.x + 2 * u * t * bend.x + t * t * to.x, y: u * u * from.y + 2 * u * t * bend.y + t * t * to.y })
+  let start = from
+  const segments = curveSegments(from, to, bend)
+  const steps = Math.ceil(80 / segments.length)
+  pts.push(from)
+  for (const { c1, c2, to: end } of segments) {
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const u = 1 - t
+      const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+      pts.push({ x: a * start.x + b * c1.x + c * c2.x + d * end.x, y: a * start.y + b * c1.y + c * c2.y + d * end.y })
+    }
+    start = end
   }
   return pts
 }
@@ -340,8 +453,8 @@ export function clearBendPoint(shape: ConnectorShape, from: Point, to: Point, ob
     const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     const bulge = base.y - mid.y
     const span = Math.max(40, Math.abs(to.x - from.x))
-    for (const k of [1, 0.8, 1.25, 0.6, 1.5, 1.75, 2, 2.5, 3, 0.4]) {
-      for (const h of [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5]) {
+    for (const k of [1, 0.8, 1.25, 0.6, 1.5, 1.75, 2, 2.5, 3, 0.4, 3.5, 4, 5, 6]) {
+      for (const h of [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
         candidates.push({ bend: { x: mid.x + h * span, y: mid.y + bulge * k }, cost: Math.abs(k - 1) * 2 + Math.abs(h) * 3 })
       }
     }
@@ -349,7 +462,12 @@ export function clearBendPoint(shape: ConnectorShape, from: Point, to: Point, ob
   let best = candidates[0]
   let bestHits = Infinity
   for (const c of candidates) {
-    const hits = collisionCount(connectorSamples(shape, from, to, c.bend), from, to, obstacles)
+    const samples = connectorSamples(shape, from, to, c.bend)
+    const hits = collisionCount(samples, from, to, obstacles)
+    if (obstacles.minX !== undefined && obstacles.maxX !== undefined) {
+      const out = Math.max(0, obstacles.minX - Math.min(...samples.map((p) => p.x)), Math.max(...samples.map((p) => p.x)) - obstacles.maxX)
+      c.cost += out / 24
+    }
     if (hits < bestHits || (hits === bestHits && c.cost < best.cost)) {
       best = c
       bestHits = hits

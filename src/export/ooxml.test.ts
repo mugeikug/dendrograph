@@ -126,7 +126,7 @@ describe('layoutToOoxml', () => {
 
       expect(countOccurrences(withArrows, '<wps:wsp>')).toBe(countOccurrences(withoutArrows, '<wps:wsp>') + 1)
       expect(withArrows).toContain('<a:custGeom>')
-      expect(withArrows).toContain('<a:quadBezTo>')
+      expect(withArrows).toContain('<a:cubicBezTo>')
       expect(withArrows).toContain('a:tailEnd type="triangle"')
     })
 
@@ -144,7 +144,7 @@ describe('layoutToOoxml', () => {
       const layout = layoutTree(tree, opts)
       const connectors = detectConnectors(tree)
       const xml = layoutToOoxml(layout, opts, {}, connectors, new Map())
-      for (const tag of ['wps:wsp', 'a:custGeom', 'a:path', 'a:moveTo', 'a:quadBezTo', 'a:ln']) {
+      for (const tag of ['wps:wsp', 'a:custGeom', 'a:path', 'a:moveTo', 'a:cubicBezTo', 'a:ln']) {
         expect(countOpenTags(xml, tag)).toBe(countOccurrences(xml, `</${tag}>`))
       }
     })

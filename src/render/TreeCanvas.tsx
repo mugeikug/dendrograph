@@ -16,6 +16,8 @@ import {
   connectorEnds,
   arrowEndKey,
   resolvePos,
+  curvePathData,
+  figureExtent,
   type Adjustments,
   type ArrowAdjustments,
   type NodeAdjustment,
@@ -379,7 +381,7 @@ function ConnectorPath({
   const d =
     resolved.shape === 'square'
       ? `M ${from.x},${from.y} L ${from.x},${bend.y} L ${to.x},${bend.y} L ${to.x},${to.y}`
-      : `M ${from.x},${from.y} Q ${bend.x},${bend.y} ${to.x},${to.y}`
+      : curvePathData(from, to, bend)
 
   return (
     <g>
@@ -473,34 +475,9 @@ function ConnectorsLayer({
   )
 }
 
-/** A curve's control point or a square connector's corner can sit below the tree's
- *  own bounding box (and, for a curve, by the convex-hull property of Bezier curves,
- *  the whole curve never exceeds the max y of {from, bend, to}), so the canvas needs
- *  to reserve that much extra height or the connector gets clipped. */
-export function connectorsMaxY(
-  connectors: Connector[],
-  layout: LayoutResult,
-  options: LayoutOptions,
-  adjustments: Adjustments,
-  lineStyles: Map<string, LineStyleSpec>,
-  arrowAdjustments: ArrowAdjustments,
-  scaleX = 1,
-  scaleY = 1,
-): number {
-  let maxY = 0
-  const obstacles = connectors.length > 0 ? connectorObstacles(layout, adjustments, options, scaleX, scaleY) : undefined
-  for (const connector of connectors) {
-    const { from, to } = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)
-    const shape = resolveLineStyle(connector.tag, lineStyles, options.branchWidthPt).shape
-    const bend = resolveConnectorBendPoint(connector.id, shape, from, to, arrowAdjustments, obstacles)
-    maxY = Math.max(maxY, from.y, to.y, bend.y)
-  }
-  return maxY
-}
-
 /** The canvas's total rendered size (including padding and the aspect-ratio scale),
- *  shared with callers that need to size a container around the `<svg>` (e.g. the
- *  zoom/pan viewport) without duplicating this math. */
+ *  and where the tree's own origin sits in it: a movement arrow may swing out past the
+ *  tree on any side, and the canvas grows to hold it. */
 export function canvasSize(
   layout: LayoutResult,
   connectors: Connector[],
@@ -511,12 +488,9 @@ export function canvasSize(
   scaleX: number,
   scaleY: number,
   padding = 24,
-): { width: number; height: number } {
-  const height = Math.max(
-    layout.height * scaleY,
-    connectorsMaxY(connectors, layout, options, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY),
-  )
-  return { width: layout.width * scaleX + padding * 2, height: height + padding * 2 }
+): { width: number; height: number; originX: number; originY: number } {
+  const e = figureExtent(layout, connectors, options, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY)
+  return { width: e.maxX - e.minX + padding * 2, height: e.maxY - e.minY + padding * 2, originX: padding - e.minX, originY: padding - e.minY }
 }
 
 export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function TreeCanvas(
@@ -537,7 +511,7 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
   },
   ref,
 ) {
-  const { width, height } = canvasSize(layout, connectors, options, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY, padding)
+  const { width, height, originX, originY } = canvasSize(layout, connectors, options, adjustments, lineStyles, arrowAdjustments, scaleX, scaleY, padding)
 
   return (
     <svg
@@ -548,7 +522,7 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
       xmlns="http://www.w3.org/2000/svg"
       style={{ background: 'white' }}
     >
-      <g transform={`translate(${padding}, ${padding})`}>
+      <g transform={`translate(${originX}, ${originY})`}>
         {/* All branches first, so that every node can be grabbed on top of them. */}
         {treeBranches(layout, adjustments, options).map(({ from, to, widthPt, lineType }) => {
           const start = resolvePos(from, adjustments, scaleX, scaleY)
