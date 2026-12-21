@@ -44,8 +44,8 @@ function drawingRuns(segments: LabelSegment[], fontSizePx: number): string {
       let attrs = `lang="en-US" sz="${sz(basePt)}"`
       if (seg.script === 'sub') attrs = `lang="en-US" sz="${sz(smallPt)}" baseline="-25000"`
       else if (seg.script === 'sup') attrs = `lang="en-US" sz="${sz(smallPt)}" baseline="30000"`
-      else if (seg.script === 'italic') attrs += ' i="1"'
-      else if (seg.script === 'bold') attrs += ' b="1"'
+      if (seg.script === 'italic' || seg.style === 'italic') attrs += ' i="1"'
+      else if (seg.script === 'bold' || seg.style === 'bold') attrs += ' b="1"'
       return `<a:r><a:rPr ${attrs}>${FONTS}</a:rPr><a:t>${escapeXml(seg.text)}</a:t></a:r>`
     })
     .join('')

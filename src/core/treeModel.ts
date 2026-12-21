@@ -10,8 +10,13 @@ export interface LabelSegment {
   /** Only meaningful for `script: 'math'`: `$$...$$` (display, centered/larger) vs
    *  `$...$` (inline). */
   display?: boolean
+  /** Only on a sub/superscript: part of it written `\it{...}` or `\bf{...}`. */
+  style?: 'italic' | 'bold'
   /** The name written after it (`which_{[q]}\`q1`), so a line can start or end here. */
   anchor?: string
+  /** How many segments, from this one on, the name covers, when more than one: a group
+   *  styled in parts, as in `_{[\it{q}]}\`q1`. */
+  anchorSpan?: number
 }
 
 export interface TreeNode {

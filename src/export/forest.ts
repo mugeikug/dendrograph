@@ -11,20 +11,26 @@ function escapeForestText(text: string): string {
 
 function segmentsToLatex(segments: LabelSegment[] | undefined): string {
   if (!segments) return ''
-  return segments
-    .map((seg) => {
-      // A math segment's `text` is already raw TeX math source (from Dendrograph's own
-      // `$...$`/`$$...$$` notation) -- passed through completely unescaped, re-wrapped
-      // in the same delimiters, so the user's own LaTeX compiler typesets it for real.
-      if (seg.script === 'math') return seg.display ? `$$${seg.text}$$` : `$${seg.text}$`
-      const text = escapeForestText(seg.text)
-      if (seg.script === 'sub') return `$_{\\text{${text}}}$`
-      if (seg.script === 'sup') return `$^{\\text{${text}}}$`
-      if (seg.script === 'italic') return `\\textit{${text}}`
-      if (seg.script === 'bold') return `\\textbf{${text}}`
-      return text
-    })
-    .join('')
+  const styled = (seg: LabelSegment, text: string) =>
+    seg.style === 'italic' ? `\\textit{${text}}` : seg.style === 'bold' ? `\\textbf{${text}}` : text
+  let out = ''
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]
+    // A math segment's `text` is already raw TeX math source (from Dendrograph's own
+    // `$...$`/`$$...$$` notation) -- passed through completely unescaped, re-wrapped
+    // in the same delimiters, so the user's own LaTeX compiler typesets it for real.
+    if (seg.script === 'math') out += seg.display ? `$$${seg.text}$$` : `$${seg.text}$`
+    else if (seg.script === 'sub' || seg.script === 'sup') {
+      // A sub/superscript styled in parts is one script, its parts side by side in it.
+      let text = ''
+      for (; i < segments.length && segments[i].script === seg.script; i++) text += styled(segments[i], escapeForestText(segments[i].text))
+      i--
+      out += `$${seg.script === 'sub' ? '_' : '^'}{\\text{${text}}}$`
+    } else if (seg.script === 'italic') out += `\\textit{${escapeForestText(seg.text)}}`
+    else if (seg.script === 'bold') out += `\\textbf{${escapeForestText(seg.text)}}`
+    else out += escapeForestText(seg.text)
+  }
+  return out
 }
 
 /** forest options for the branch leading down to a node's `index`-th child, where the

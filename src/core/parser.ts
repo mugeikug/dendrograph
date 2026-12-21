@@ -16,29 +16,111 @@ const BRACKET_OR_WS = /[\s[\]]/
  *  italic/bold -- all rendered as plain SVG/OOXML text (no MathJax involved), unlike
  *  `$...$` math segments, which are extracted separately, upstream, in
  *  `parseLabelSegments`, and never reach this function. `\it{}`/`\bf{}` always require
- *  the braces (no bare `\it x` shorthand, to keep the command's extent unambiguous),
- *  and don't compose with `_{}/^{}` in this version -- a span is one script variant at
- *  a time, not a combination (e.g. no italic subscript). */
+ *  the braces (no bare `\it x` shorthand, to keep the command's extent unambiguous).
+ *  Inside a sub/superscript they style part of it (`_{[\it{q}]}`); braces are counted,
+ *  so a group ends at its own "}". A name written `name right after a group's "}"
+ *  (`which_{[q]}`q1`) marks the whole group, so that a line can start or end at it. A
+ *  plain "{...}" group only counts as one when a name follows it: elsewhere braces
+ *  inside a word stay as they are written. */
 function parseInlineText(raw: string): LabelSegment[] {
   const segments: LabelSegment[] = []
-  // A name written `name right after a group's "}" (`which_{[q]}`q1`) marks that group,
-  // so that a line can start or end at it. A plain "{...}" group only counts as one when
-  // a name follows it: elsewhere braces inside a word stay as they are written.
-  const re = new RegExp(String.raw`([_^])(?:\{([^}]*)\}${ANCHOR}|([^\s\x60]+))|\\(it|bf)\{([^}]*)\}${ANCHOR}|\{([^{}]*)\}${ANCHOR.slice(0, -1)}`, 'g')
-  let last = 0
-  let m: RegExpExecArray | null
-  const push = (text: string, script: LabelSegment['script'], anchor: string | undefined) => {
-    if (text.length > 0 || anchor !== undefined) segments.push({ text, script, ...(anchor !== undefined && { anchor }) })
+  let plain = ''
+  const flush = () => {
+    if (plain.length > 0) segments.push({ text: plain, script: 'normal' })
+    plain = ''
   }
-  while ((m = re.exec(raw))) {
-    if (m.index > last) push(raw.slice(last, m.index), 'normal', undefined)
-    if (m[1]) push(m[2] ?? m[4], m[1] === '_' ? 'sub' : 'sup', anchorName(m[3]))
-    else if (m[5]) push(m[6], m[5] === 'it' ? 'italic' : 'bold', anchorName(m[7]))
-    else push(m[8], 'normal', anchorName(m[9]))
-    last = re.lastIndex
+  /** Adds a group's segments, the name (if any) on the first, spanning them all. */
+  const pushGroup = (parts: LabelSegment[], anchor: string | undefined) => {
+    flush()
+    const kept = parts.filter((p) => p.text.length > 0)
+    if (kept.length === 0) {
+      if (anchor !== undefined) segments.push({ text: '', script: parts[0]?.script ?? 'normal', anchor })
+      return
+    }
+    if (anchor !== undefined) {
+      kept[0] = { ...kept[0], anchor }
+      if (kept.length > 1) kept[0].anchorSpan = kept.length
+    }
+    segments.push(...kept)
   }
-  if (last < raw.length) push(raw.slice(last), 'normal', undefined)
+  let i = 0
+  while (i < raw.length) {
+    const ch = raw[i]
+    if (ch === '_' || ch === '^') {
+      const script = ch === '_' ? 'sub' : 'sup'
+      if (raw[i + 1] === '{') {
+        const close = matchingBrace(raw, i + 1)
+        if (close >= 0) {
+          const { anchor, end } = readAnchor(raw, close + 1)
+          pushGroup(styledParts(raw.slice(i + 2, close), script), anchor)
+          i = end
+          continue
+        }
+      } else {
+        const token = /^[^\s\x60]+/.exec(raw.slice(i + 1))
+        if (token) {
+          pushGroup([{ text: token[0], script }], undefined)
+          i += 1 + token[0].length
+          continue
+        }
+      }
+    }
+    if (ch === '\\' && /^\\(it|bf)\{/.test(raw.slice(i, i + 4))) {
+      const close = matchingBrace(raw, i + 3)
+      if (close >= 0) {
+        const { anchor, end } = readAnchor(raw, close + 1)
+        pushGroup([{ text: raw.slice(i + 4, close), script: raw[i + 1] === 'i' ? 'italic' : 'bold' }], anchor)
+        i = end
+        continue
+      }
+    }
+    if (ch === '{') {
+      const close = matchingBrace(raw, i)
+      const { anchor, end } = close >= 0 ? readAnchor(raw, close + 1) : { anchor: undefined, end: 0 }
+      if (anchor !== undefined) {
+        pushGroup(parseInlineText(raw.slice(i + 1, close)), anchor)
+        i = end
+        continue
+      }
+    }
+    plain += ch
+    i++
+  }
+  flush()
   return segments.map((seg) => (/[\uE000-\uE004]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
+}
+
+/** The index of the "}" closing the "{" at `open`, counting nested braces; -1 if none. */
+function matchingBrace(raw: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < raw.length; i++) {
+    if (raw[i] === '{') depth++
+    else if (raw[i] === '}' && --depth === 0) return i
+  }
+  return -1
+}
+
+/** A sub/superscript's text, cut where `\it{...}` / `\bf{...}` style part of it. */
+function styledParts(text: string, script: 'sub' | 'sup'): LabelSegment[] {
+  const parts: LabelSegment[] = []
+  let last = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '\\' || !/^\\(it|bf)\{/.test(text.slice(i, i + 4))) continue
+    const close = matchingBrace(text, i + 3)
+    if (close < 0) break
+    if (i > last) parts.push({ text: text.slice(last, i), script })
+    parts.push({ text: text.slice(i + 4, close), script, style: text[i + 1] === 'i' ? 'italic' : 'bold' })
+    last = close + 1
+    i = close
+  }
+  if (last < text.length || parts.length === 0) parts.push({ text: text.slice(last), script })
+  return parts
+}
+
+/** The name written right after a group (see `ANCHOR`), if any, and where reading goes on. */
+function readAnchor(raw: string, at: number): { anchor: string | undefined; end: number } {
+  const m = new RegExp(`^${ANCHOR.slice(3, -2)}`).exec(raw.slice(at))
+  return m ? { anchor: anchorName(m[1]), end: at + m[0].length } : { anchor: undefined, end: at }
 }
 
 /** Escaped characters that would otherwise mean something to the label reader ("\`" a

@@ -60,7 +60,8 @@ function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string 
       if (seg.script === 'math') return renderMathToOmml(seg.text, seg.display ?? false)
       let rPr: string
       if (seg.script === 'sub' || seg.script === 'sup') {
-        rPr = `<w:rPr>${fonts}<w:sz w:val="${smallHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
+        const style = seg.style === 'italic' ? '<w:i/>' : seg.style === 'bold' ? '<w:b/>' : ''
+        rPr = `<w:rPr>${fonts}${style}<w:sz w:val="${smallHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
       } else if (seg.script === 'italic') {
         rPr = `<w:rPr>${fonts}<w:i/><w:sz w:val="${baseHalfPt}"/></w:rPr>`
       } else if (seg.script === 'bold') {

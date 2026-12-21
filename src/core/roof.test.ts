@@ -80,3 +80,34 @@ describe('escaped brackets and braces', () => {
     expect(tree.children[1].label).toEqual([{ text: '\\{x\\}', script: 'math', display: false }])
   })
 })
+
+describe('italic and bold inside a sub/superscript', () => {
+  it('styles part of a script, and a name after it covers the whole script', () => {
+    const { tree } = parseDocument('[CP which_{[\\it{q}]}`a~1 C]')
+    const which = tree.children[0]
+    expect(which.arrowTag).toBe('1')
+    expect(which.label).toEqual([
+      { text: 'which', script: 'normal' },
+      { text: '[', script: 'sub', anchor: 'a', anchorSpan: 3 },
+      { text: 'q', script: 'sub', style: 'italic' },
+      { text: ']', script: 'sub' },
+    ])
+  })
+
+  it('reads a whole styled script, a superscript, and nested braces', () => {
+    expect(parseDocument('[X a^{\\bf{F}}]').tree.children[0].label).toEqual([
+      { text: 'a', script: 'normal' },
+      { text: 'F', script: 'sup', style: 'bold' },
+    ])
+    expect(parseDocument('[X C_{\\it{u}φ}`p]').tree.children[0].label).toEqual([
+      { text: 'C', script: 'normal' },
+      { text: 'u', script: 'sub', style: 'italic', anchor: 'p', anchorSpan: 2 },
+      { text: 'φ', script: 'sub' },
+    ])
+  })
+
+  it('exports a script styled in parts as one script to forest', () => {
+    const out = treeToForestCode(parseDocument('[CP which_{[\\it{q}]} C]').tree)
+    expect(out).toContain('which$_{\\text{{[}\\textit{q}{]}}}$')
+  })
+})

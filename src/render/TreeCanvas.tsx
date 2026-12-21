@@ -104,8 +104,8 @@ function LabelText({
               key={i}
               dy={dy !== 0 ? dy : undefined}
               fontSize={isScript ? fontSize * 0.68 : undefined}
-              fontStyle={seg.script === 'italic' ? 'italic' : undefined}
-              fontWeight={seg.script === 'bold' ? 'bold' : undefined}
+              fontStyle={seg.script === 'italic' || seg.style === 'italic' ? 'italic' : undefined}
+              fontWeight={seg.script === 'bold' || seg.style === 'bold' ? 'bold' : undefined}
             >
               {seg.text}
             </tspan>
@@ -157,7 +157,16 @@ function LabelText({
         }
         const scriptY = seg.script === 'sub' ? y + fontSize * 0.28 : y - fontSize * 0.32
         return (
-          <text key={i} x={segX} y={scriptY} textAnchor="start" fontSize={fontSize * 0.68} fontFamily={FONT_FAMILY}>
+          <text
+            key={i}
+            x={segX}
+            y={scriptY}
+            textAnchor="start"
+            fontSize={fontSize * 0.68}
+            fontFamily={FONT_FAMILY}
+            fontStyle={seg.style === 'italic' ? 'italic' : undefined}
+            fontWeight={seg.style === 'bold' ? 'bold' : undefined}
+          >
             {seg.text}
           </text>
         )

@@ -427,8 +427,10 @@ export function fragmentAnchor(
   const spans = segmentSpans(segments, opts)
   const total = spans.reduce((w, s) => w + s.width, 0)
   const seg = segments[index]
-  const x = pos.x - total / 2 + spans[index].left + spans[index].width / 2
-  let bottom = baseline + (seg.script === 'sub' ? opts.fontSize * 0.28 : 0)
+  const last = Math.min(index + (seg.anchorSpan ?? 1), segments.length) - 1
+  const x = pos.x - total / 2 + (spans[index].left + spans[last].left + spans[last].width) / 2
+  const named = segments.slice(index, last + 1)
+  let bottom = baseline + (named.some((s) => s.script === 'sub') ? opts.fontSize * 0.28 : 0)
   if (seg.script === 'math' && opts.measureMath && inLabel >= 0) bottom = Math.max(bottom, pos.y + measureLabelHeight(n.node, opts))
   return { x, y: bottom + LEAF_ANCHOR_GAP }
 }
