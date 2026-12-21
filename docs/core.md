@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.4.1/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.4.2/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -84,7 +84,7 @@ try {
 | 三角形の底辺（幅は `width`） | `y + o.rowHeight × 縦の比率`（`y` は比率を掛けたあとの値。次の行の高さなので、下の文字列が隣の枝の先と揃う） |
 | 三角形の下の文字列のベースライン | 底辺 `+ o.fontSize` |
 
-三角形の中に句を書いた節点（`roof`）では、子の語や句が次の行に並び、ラベルのない句と三角形だけは、その行より少し下（`y` がその分大きい）から始まります。
+三角形の中に句を書いた節点（`roof`）では、子の語や句が次の行に並び、ラベルのない句と三角形だけは、その行より少し下（`y` がその分大きい）から始まります。下がる量（`o.fontSize × 0.6`）はその節点の `drop` に入っています（v0.4.2 から）。v0.4.2 からは、縦の比率（`\treesize`）を小さくしてもこの量を縮めず、三角形の底辺と句の間を空けたままにします。比率を掛けるときは、`y × 縦の比率` に `dropShift(節点, 縦の比率)` を足してください（`drop` の無い節点では 0）。その節点が三角形なら、底辺の位置はその分を引いた値です。また v0.4.2 からは、その句の横に並ぶ語を、句の枝が広がる範囲の外に置きます（枝が語に重ならないように）。
 
 `measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。
 
@@ -123,13 +123,13 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 
 - `options` は `layoutTree` に渡したものと同じものを渡してください（`measureText` や `fontSize` で終点の位置が変わります）。`\linestyle` を使うときは、`parseDocument` の `lineStyles` と、枝の太さを `options.branchWidthPt` に渡します。
 - `scaleX` / `scaleY` は縦横の比率（`\treesize`）です。
-- 終点は移動した句の真ん中の下です。その線が語にかかるときは、左右のうち近い方の語と語のすきまに移ります（v0.4.1 から。それまでは常に左）。ほかの矢印や `\path` の線が端の印にかかるときは、その端を語の方へ（最大1行分）上げ、線が印ではなく軸と交わるようにします（v0.4.1 から）。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
-- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。矢印の頭は、v0.4.1 から一辺が「線の太さ（px）× 3 + 4」px で、線の太さの2乗では大きくなりません（`markerUnits="userSpaceOnUse"`。下の 8 は太さ 1.33px（1pt）のとき）。circle と square は線の太さに比例します。
+- 終点は移動した句の真ん中の下です。その線が語にかかるときは、左右のうち近い方の語と語のすきまに移ります（v0.4.1 から。それまでは常に左）。ほかの矢印や `\path` の線が端の印にかかるときは、その端を語の方へ（最大1行分）上げ、線が印ではなく軸と交わるようにします（v0.4.1 から）。それでも別の矢印の折れ線（`shape=square`）が矢印の頭の近く（頭の長さ以内）で軸と交わるときは、その折れ線の横の部分を頭から遠ざけます（v0.4.2 から）。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
+- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。矢印の頭は、一辺が「線の太さ（px）× 2 + 8/3」px（v0.4.2 から。v0.4.1 では × 3 + 4）で、線の太さの2乗では大きくなりません（`markerUnits="userSpaceOnUse"`。下の 5.33 は太さ 1.33px（1pt）のとき）。circle と square は線の太さに比例します。
 
 ```html
 <!-- arrow -->
 <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse"
-        markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        markerWidth="5.33" markerHeight="5.33" orient="auto-start-reverse">
   <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000" />
 </marker>
 <!-- circle（square は circle の代わりに <rect x="0" y="0" width="10" height="10" fill="#000000" />） -->

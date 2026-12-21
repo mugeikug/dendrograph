@@ -35,7 +35,17 @@ export const DEFAULT_ASPECT_SCALE: AspectScale = { x: 1, y: 1 }
  *  care about the aspect-ratio feature are unaffected. */
 export function resolvePos(n: LayoutNode, adjustments: Adjustments, scaleX = 1, scaleY = 1): { x: number; y: number } {
   const adj = adjustments[n.node.path]
-  return { x: (n.x + (adj?.dx ?? 0)) * scaleX, y: (n.y + (adj?.dy ?? 0)) * scaleY }
+  return { x: (n.x + (adj?.dx ?? 0)) * scaleX, y: (n.y + (adj?.dy ?? 0)) * scaleY + dropShift(n, scaleY) }
+}
+
+/** What `resolvePos` adds to a node's scaled y so that its `LayoutNode.drop` keeps its
+ *  full size when \treesize shrinks the rows, as long as a third of it is left for its
+ *  branches below. */
+export function dropShift(n: LayoutNode, scaleY = 1): number {
+  const drop = n.drop ?? 0
+  if (drop === 0 || scaleY >= 1) return 0
+  const room = (n.rowBelow + drop) * scaleY - drop / 3
+  return Math.max(drop * scaleY, Math.min(drop, room)) - drop * scaleY
 }
 
 /** Vertical breakdown from a (possibly manually-adjusted) top-y: the label sits on a
@@ -68,7 +78,7 @@ export function branchStartY(n: LayoutNode, topY: number, opts: LayoutOptions): 
  *  yield lines up with the nodes of that row whatever the height scale is. */
 export function triangleGeometry(n: LayoutNode, topY: number, opts: LayoutOptions, scaleY = 1) {
   const apexY = branchStartY(n, topY, opts)
-  const baseY = Math.max(topY + n.rowBelow * scaleY, apexY + MIN_TRIANGLE_HEIGHT)
+  const baseY = Math.max(topY + n.rowBelow * scaleY - dropShift(n, scaleY), apexY + MIN_TRIANGLE_HEIGHT)
   return { apexY, baseY, yieldTextY: baseY + opts.fontSize }
 }
 
@@ -635,6 +645,9 @@ export interface PlacedConnector {
   to: Point
   style: ResolvedLineStyle
   route: ConnectorRoute
+  /** How far `placeConnectors` moved a square connector's bus from where it would be
+   *  (px, as its bend nudge is stored), to keep it off an arrowhead's shaft. */
+  bendShift?: Point
 }
 
 /** Every connector placed and shaped (see `connectorEnds`, `resolveConnectorRoute`).
@@ -719,6 +732,43 @@ export function placeConnectors(
         moved = { ...moved, from, to, route: shape(c.connector, from, to) }
       }
       if (!hit(moved)) placed[i] = moved
+      // A square connector crossing the shaft within an arrowhead's length of the head
+      // has its bus moved away from the head until it does not (user's choice,
+      // 2026-12-22); one the user has bent stays as it is.
+      if (kind !== 'arrow') continue
+      const head = placed[i]
+      const d = towards(head)
+      const end = head[which]
+      const shaftHalf = head.style.widthPx / 2
+      const clearTo = size.behind + arrowheadSize(head.style.widthPx)
+      const crossesShaft = (segments: { a: Point; b: Point; half: number }[]) =>
+        segments.some((s) => {
+          const steps = Math.max(1, Math.ceil(Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)))
+          for (let k = 0; k <= steps; k++) {
+            const q = { x: s.a.x + ((s.b.x - s.a.x) * k) / steps - end.x, y: s.a.y + ((s.b.y - s.a.y) * k) / steps - end.y }
+            const along = q.x * d.x + q.y * d.y
+            const across = Math.abs(q.x * d.y - q.y * d.x)
+            if (along < -size.behind && along > -clearTo && across <= shaftHalf + s.half) return true
+          }
+          return false
+        })
+      for (const j of placed.keys()) {
+        const o = placed[j]
+        if (j === i || o.route.shape !== 'square' || arrowAdjustments[o.route.handleKey]) continue
+        const route = o.route
+        const shifted = (by: number): PlacedConnector => {
+          const bend = { x: route.bend.x - d.x * by, y: route.bend.y - d.y * by }
+          return { ...o, route: { ...route, bend, handle: bend }, bendShift: { x: (o.bendShift?.x ?? 0) - d.x * by, y: (o.bendShift?.y ?? 0) - d.y * by } }
+        }
+        if (!crossesShaft(connectorLines(o))) continue
+        for (let by = 1; by <= 2 * clearTo; by++) {
+          const next = shifted(by)
+          if (!crossesShaft(connectorLines(next))) {
+            placed[j] = next
+            break
+          }
+        }
+      }
     }
   }
   return placed

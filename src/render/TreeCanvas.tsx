@@ -507,6 +507,9 @@ function ConnectorPath({
         const base = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)[which]
         const drawn = which === 'from' ? from : to
         current = { dx: (drawn.x - base.x) / scaleX, dy: (drawn.y - base.y) / scaleY }
+      } else if (!which && route.shape === 'square' && !arrowAdjustments[key] && placed.bendShift) {
+        // So does a bus moved off an arrowhead's shaft.
+        current = { dx: placed.bendShift.x, dy: placed.bendShift.y }
       }
       dragState.current = { key, pointerId: e.pointerId, startClientX: e.clientX, startClientY: e.clientY, startAdj: current }
       e.currentTarget.setPointerCapture(e.pointerId)

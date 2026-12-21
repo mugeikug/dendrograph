@@ -4,6 +4,7 @@ import { detectConnectors } from '../core/movement'
 import { parseDocument, parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
 import { houseShape } from './domainGeometry'
+import { arrowheadSize } from './pathGeometry'
 import {
   arrowAnchor,
   arrowEndKey,
@@ -26,6 +27,8 @@ import {
   nodeGeometry,
   placeConnectors,
   resolveConnectorRoute,
+  resolvePos,
+  roofGeometry,
   routeSamples,
   supersededArrowKey,
   triangleGeometry,
@@ -426,5 +429,47 @@ describe('placeConnectors', () => {
     const base = connectorEnds(solid().connector, layout, {}, opts, {}, 1, sy).to
     const adj = { [arrowEndKey(id, 'to')]: { dx: 0, dy: 0.001 } }
     expect(solid(adj).to.y).toBeCloseTo(base.y + 0.001 * sy, 6)
+  })
+
+  it('moves a square bus that crosses the shaft within an arrowhead length of the head', () => {
+    const p = solid()
+    const dotted = placeConnectors(connectors, layout, {}, opts, doc.lineStyles, {}, 1, sy).find((c) => c.style.lineType === 'dotted')!
+    if (dotted.route.shape !== 'square') throw new Error('square expected')
+    const head = arrowheadSize(p.style.widthPx)
+    const headBase = p.to.y + 0.8 * head
+    expect(dotted.route.bend.y - headBase).toBeGreaterThanOrEqual(head)
+    expect(dotted.bendShift?.y).toBeGreaterThan(0)
+  })
+
+  it('leaves a bus the user has bent alone', () => {
+    const dotted = placeConnectors(connectors, layout, {}, opts, doc.lineStyles, {}, 1, sy).find((c) => c.style.lineType === 'dotted')!
+    const bent = placeConnectors(connectors, layout, {}, opts, doc.lineStyles, { [dotted.connector.id]: { dx: 0, dy: 0 } }, 1, sy).find((c) => c.style.lineType === 'dotted')!
+    expect(bent.bendShift).toBeUndefined()
+  })
+})
+
+describe('a phrase under a roof', () => {
+  const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+  const layout = layoutTree(parseDocument('[CP C [! ... [ read [NP which book]] ...]]').tree, opts)
+  const roof = [...layout.nodesByPath.values()].find((n) => n.node.roof)!
+  const phrase = roof.children[1]
+
+  it('keeps clear of the roof by the same gap however short the rows are', () => {
+    for (const sy of [1, 0.33]) {
+      const base = roofGeometry(roof, {}, opts, 1, sy).left.y
+      expect(resolvePos(phrase, {}, 1, sy).y - base).toBeCloseTo(0.6 * opts.fontSize, 6)
+    }
+  })
+
+  it('leaves its branches room', () => {
+    const y = resolvePos(phrase, {}, 1, 0.05).y
+    expect(resolvePos(phrase.children[0], {}, 1, 0.05).y).toBeGreaterThan(y)
+  })
+
+  it('has the words beside it outside its branches', () => {
+    const [left, , right] = roof.children
+    const xs = phrase.children.map((c) => c.x)
+    expect(left.x + left.width / 2).toBeLessThanOrEqual(Math.min(...xs))
+    expect(right.x - right.width / 2).toBeGreaterThanOrEqual(Math.max(...xs))
   })
 })

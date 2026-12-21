@@ -2,14 +2,14 @@
  *  (see docs/core.md). Everything exported here is a published interface: changing the
  *  shape of it, or of the objects it returns, needs a new version number. Nothing
  *  reachable from here may import MathJax, React or Office code. */
-export const version = '0.4.1'
+export const version = '0.4.2'
 
 export { parseTree, parseDocument, ParseError } from './core/parser'
 export { layoutTree, defaultLayoutOptions } from './core/layout'
 export { detectConnectors } from './core/movement'
 export { branchLines, branchStyleOf } from './core/branchStyle'
 export { resolveLineStyle, dashArray } from './core/lineStyle'
-export { arrowDrawings, figureBounds, pathLines, domainShapes, roofTriangle } from './render/geometry'
+export { arrowDrawings, figureBounds, pathLines, domainShapes, roofTriangle, dropShift } from './render/geometry'
 
 export type { ParsedDocument, TreeSize } from './core/parser'
 export type { BranchStyleSpec, BranchLineType, BranchLine } from './core/branchStyle'

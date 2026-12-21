@@ -230,9 +230,9 @@ export function pathDrawings(
 
 /** The length (and width) of an arrowhead on a line `widthPx` wide, in px. It grows
  *  with the line, but more slowly: a thick line's arrowhead was far too big at a fixed
- *  multiple of its width. */
+ *  multiple of its width. Two thirds of the earlier 3w + 4 (user's choice, 2026-12-22). */
 export function arrowheadSize(widthPx: number): number {
-  return 3 * widthPx + 4
+  return 2 * widthPx + 8 / 3
 }
 
 /** How far past a line's end its marker reaches (see the markers in TreeCanvas: an

@@ -49,6 +49,9 @@ export interface LayoutNode {
   depth: number
   /** Distance from this row down to the next one (also where nothing is on it). */
   rowBelow: number
+  /** For an unlabeled phrase under a roof: how far below its row it starts (px, part of
+   *  `y`). \treesize does not shrink it (see `resolvePos`). */
+  drop?: number
   children: LayoutNode[]
 }
 
@@ -195,6 +198,25 @@ function buildSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom):
   return { root: result.root, contours: { left: left.map(() => l - extra), right: right.map(() => r + extra) } }
 }
 
+/** An unlabeled phrase (or triangle) under a roof starts lower than the words beside it
+ *  (see `ROOF_DROP`), so its branches run down through the height those words are
+ *  written at. Its own row then takes in the branches' whole spread, out to where they
+ *  end, and the words beside it keep clear of them (user's choice, 2026-12-22). */
+function roofChild(result: SubtreeResult): SubtreeResult {
+  const { node, children } = result.root
+  if (node.label.length > 0 || (children.length === 0 && !node.isTriangle)) return result
+  const half = node.isTriangle
+    ? (result.contours.right[1] - result.contours.left[1]) / 2
+    : 0
+  const l = node.isTriangle ? -half : Math.min(...children.map((c) => c.localX))
+  const r = node.isTriangle ? half : Math.max(...children.map((c) => c.localX))
+  const left = [...result.contours.left]
+  const right = [...result.contours.right]
+  left[0] = Math.min(left[0], l)
+  right[0] = Math.max(right[0], r)
+  return { root: result.root, contours: { left, right } }
+}
+
 function buildBareSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom): SubtreeResult {
   const labelWidth = measureLabelWidth(node, opts)
 
@@ -220,7 +242,7 @@ function buildBareSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRo
   }
 
   const width = labelWidth
-  const childResults = node.children.map((c) => buildSubtree(c, opts, domains))
+  const childResults = node.children.map((c) => (node.roof ? roofChild(buildSubtree(c, opts, domains)) : buildSubtree(c, opts, domains)))
   const combined: Contours = { left: [], right: [] }
   const offsets: number[] = []
   for (const cr of childResults) {
@@ -329,11 +351,13 @@ function toLayoutNode(
   // Sisters therefore always share a height, since they share a parent and depth. Only
   // an unlabeled phrase (or triangle) under a roof starts a little lower, so that its
   // branches do not meet at the roof's base.
-  const y = rowY[depth] + (underRoof && local.node.label.length === 0 && (local.children.length > 0 || local.node.isTriangle) ? ROOF_DROP * opts.fontSize : 0)
+  const drop = underRoof && local.node.label.length === 0 && (local.children.length > 0 || local.node.isTriangle) ? ROOF_DROP * opts.fontSize : 0
+  const y = rowY[depth] + drop
   const ln: LayoutNode = {
     node: local.node,
     x: local.localX + offsetX,
     y,
+    ...(drop > 0 && { drop }),
     width: local.width,
     depth,
     rowBelow: rowY[depth + 1] - y,
@@ -344,7 +368,8 @@ function toLayoutNode(
 }
 
 /** How far below its row an unlabeled phrase under a roof starts, in font sizes: about
- *  where the words beside it are written. */
+ *  where the words beside it are written, and clear of the roof's base whatever
+ *  \treesize says (user's choice, 2026-12-22: half to two thirds of a line). */
 const ROOF_DROP = 0.6
 
 /** Cumulative Y offset for each depth. Ordinarily identical to `depth * opts.rowHeight`
