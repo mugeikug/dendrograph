@@ -1,5 +1,6 @@
 import { passThroughIndex } from './branchStyle'
-import { ptToPx } from './lineStyle'
+import { ptToPx, type DomainSpec } from './lineStyle'
+import { houseShape, Outline, separation, type Point } from './outline'
 import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
 
@@ -28,6 +29,9 @@ export interface LayoutOptions {
    *  -- those default to this same width but can be overridden per-tag, see
    *  core/lineStyle.ts). */
   branchWidthPt: number
+  /** The vertical scale the tree is drawn at (\treesize), which decides how close
+   *  things at different heights may come. Omit for 1. */
+  scaleY?: number
 }
 
 export const defaultLayoutOptions: LayoutOptions = {
@@ -118,171 +122,246 @@ export function measureLabelHeight(node: TreeNode, opts: LayoutOptions): number 
   return maxHeight
 }
 
-/** How many row-heights below its own label a triangle's body + yield text reach.
- *  Sibling spacing must treat the triangle as occupying a footprint at each of these
- *  levels too, or a wide yield text can collide with an unrelated subtree that happens
- *  to have real nodes at that same depth. */
-function triangleHangLevels(opts: LayoutOptions): number {
-  const hangPx = opts.labelGap + opts.triangleHeight + opts.fontSize * 1.3
-  return Math.max(1, Math.ceil(hangPx / opts.rowHeight))
-}
-
-interface Contours {
-  left: number[]
-  right: number[]
-}
-
-function mergeChild(
-  combined: Contours,
-  child: Contours,
-  minSep: number,
-): number {
-  // Find the minimal rightward offset so `child` (shifted) doesn't overlap `combined`.
-  let offset = 0
-  const depthCount = Math.min(combined.right.length, child.left.length)
-  for (let d = 0; d < depthCount; d++) {
-    const needed = combined.right[d] + minSep - child.left[d]
-    if (needed > offset) offset = needed
-  }
-  // extend combined arrays with the shifted child's contours
-  const newLen = Math.max(combined.left.length, offset === 0 ? child.left.length : offset + child.left.length)
-  for (let d = 0; d < newLen; d++) {
-    const shiftedLeft = d < child.left.length ? child.left[d] + offset : undefined
-    const shiftedRight = d < child.right.length ? child.right[d] + offset : undefined
-    if (shiftedLeft !== undefined) {
-      combined.left[d] = combined.left[d] === undefined ? shiftedLeft : Math.min(combined.left[d], shiftedLeft)
-    }
-    if (shiftedRight !== undefined) {
-      combined.right[d] = combined.right[d] === undefined ? shiftedRight : Math.max(combined.right[d], shiftedRight)
-    }
-  }
-  return offset
-}
-
 interface SubtreeResult {
   root: LocalNode
-  contours: Contours
+  shape: Shape
 }
 
 interface LocalNode {
   node: TreeNode
   localX: number
   width: number
+  /** Where the node's label starts, on screen (\treesize applied). */
+  top: number
+  depth: number
   children: LocalNode[]
 }
 
-/** How much room each `\domain`'s constituent takes beyond its own outline, by path. */
-type DomainRoom = Map<string, { pad: number; oval: boolean }>
+/** What a subtree draws: its words and labels, and its lines (branches, triangles,
+ *  domains). Words keep `siblingGap` from words; anything else needs less room. */
+interface Shape {
+  text: Outline
+  line: Outline
+}
 
-function domainRoom(tree: TreeNode): DomainRoom {
-  const room: DomainRoom = new Map()
-  for (const d of tree.domains ?? []) {
-    const r = { pad: ptToPx(d.paddingPt), oval: d.shape === 'ellipse' }
-    const had = room.get(d.path)
-    room.set(d.path, had ? { pad: Math.max(had.pad, r.pad), oval: had.oval || r.oval } : r)
+interface Context {
+  opts: LayoutOptions
+  rowY: number[]
+  scaleY: number
+  domains: Map<string, DomainSpec[]>
+  /** The slope each group of forks is spread to at least (x per y, node to node), by
+   *  the path of the group's first fork (see `buildSubtree`). */
+  slopes: Map<string, number>
+  /** What each fork needed, packed as tight as its subtrees allow, by group. */
+  needed: Map<string, number[]>
+}
+
+/** Room between a word and a line, and between two lines, in font sizes. */
+const TEXT_LINE_GAP = 0.25
+const LINE_LINE_GAP = 0.5
+
+/** The share of a group's forks spread to one common slope; the rest, which need more,
+ *  keep a gentler one (user's choice, 2026-12-22: about 80%, at least one left out). A phrase under a roof,
+ *  whose branches are short, keeps its own slope, as a triangle does. */
+const SLOPE_SHARE = 0.8
+
+/** How far below its row a node starts, on screen: an unlabeled phrase (or triangle)
+ *  under a roof starts `ROOF_DROP` lower, which \treesize does not shrink. */
+function nodeTop(depth: number, dropped: boolean, ctx: Context): number {
+  const { rowY, scaleY, opts } = ctx
+  const y = rowY[depth] * scaleY
+  if (!dropped) return y
+  const drop = ROOF_DROP * opts.fontSize
+  return y + drop * scaleY + dropShiftOf(drop, rowY[depth + 1] - rowY[depth] - drop, scaleY)
+}
+
+/** See `dropShift`. */
+function dropShiftOf(drop: number, rowBelow: number, scaleY: number): number {
+  if (drop === 0 || scaleY >= 1) return 0
+  const room = (rowBelow + drop) * scaleY - drop / 3
+  return Math.max(drop * scaleY, Math.min(drop, room)) - drop * scaleY
+}
+
+/** What the renderers add to a node's scaled y so that its `LayoutNode.drop` keeps its
+ *  full size when \treesize shrinks the rows, as long as a third of it is left for its
+ *  branches below. */
+export function dropShift(n: LayoutNode, scaleY = 1): number {
+  return dropShiftOf(n.drop ?? 0, n.rowBelow, scaleY)
+}
+
+function isDropped(node: TreeNode, underRoof: boolean): boolean {
+  return underRoof && node.label.length === 0 && (node.children.length > 0 || node.isTriangle)
+}
+
+/** Where the branches down from a node start (as `branchStartY` in render/geometry.ts). */
+function branchStart(node: TreeNode, top: number, opts: LayoutOptions): number {
+  if (node.label.length === 0) return top
+  const edge = top + opts.fontSize + opts.labelGap
+  const mathHeight = measureLabelHeight(node, opts)
+  return mathHeight > 0 ? Math.max(edge, top + mathHeight + opts.labelGap) : edge
+}
+
+/** The height a label's letters take, below its top. */
+function labelBand(segments: LabelSegment[], opts: LayoutOptions): [number, number] {
+  const f = opts.fontSize
+  const mathHeight = segments.some((s) => s.script === 'math') && opts.measureMath ? Math.max(...segments.filter((s) => s.script === 'math').map((s) => opts.measureMath!(s.text, s.display ?? false, f).heightPx)) : 0
+  const top = segments.some((s) => s.script === 'sup') ? 0.1 * f : 0.25 * f
+  const bottom = f * (segments.some((s) => s.script === 'sub') ? 1.45 : 1.25)
+  return [mathHeight > 0 ? 0 : top, Math.max(bottom, mathHeight)]
+}
+
+/** Everything a laid-out subtree draws, in its own x and screen y. */
+function shapeOf(root: LocalNode, ctx: Context): Shape {
+  const shape: Shape = { text: new Outline(), line: new Outline() }
+  const visit = (n: LocalNode) => {
+    partsOf(n, ctx, shape)
+    n.children.forEach(visit)
   }
-  return room
+  visit(root)
+  return shape
 }
 
-/** Lays out a subtree. A constituent a `\domain` encloses claims the domain's whole width
- *  on every row it spans, so that sisters and cousins on those rows stay outside it. */
-function buildSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom): SubtreeResult {
-  const result = buildBareSubtree(node, opts, domains)
-  const room = domains.get(node.path)
-  if (!room) return result
-  const { left, right } = result.contours
-  const l = Math.min(...left)
-  const r = Math.max(...right)
-  // An oval runs through the corners of the box: √2 times as wide.
-  const extra = room.pad + (room.oval ? ((r - l + 2 * room.pad) * (Math.SQRT2 - 1)) / 2 : 0)
-  return { root: result.root, contours: { left: left.map(() => l - extra), right: right.map(() => r + extra) } }
-}
-
-/** An unlabeled phrase (or triangle) under a roof starts lower than the words beside it
- *  (see `ROOF_DROP`), so its branches run down through the height those words are
- *  written at. Its own row then takes in the branches' whole spread, out to where they
- *  end, and the words beside it keep clear of them (user's choice, 2026-12-22). */
-function roofChild(result: SubtreeResult): SubtreeResult {
-  const { node, children } = result.root
-  if (node.label.length > 0 || (children.length === 0 && !node.isTriangle)) return result
-  const half = node.isTriangle
-    ? (result.contours.right[1] - result.contours.left[1]) / 2
-    : 0
-  const l = node.isTriangle ? -half : Math.min(...children.map((c) => c.localX))
-  const r = node.isTriangle ? half : Math.max(...children.map((c) => c.localX))
-  const left = [...result.contours.left]
-  const right = [...result.contours.right]
-  left[0] = Math.min(left[0], l)
-  right[0] = Math.max(right[0], r)
-  return { root: result.root, contours: { left, right } }
-}
-
-function buildBareSubtree(node: TreeNode, opts: LayoutOptions, domains: DomainRoom): SubtreeResult {
-  const labelWidth = measureLabelWidth(node, opts)
-
-  if (node.isTriangle) {
-    const yieldWidth = measureYieldWidth(node, opts)
-    const renderWidth = Math.max(labelWidth, yieldWidth)
-    const local: LocalNode = { node, localX: 0, width: renderWidth, children: [] }
-    const left = [-labelWidth / 2]
-    const right = [labelWidth / 2]
-    for (let i = 0; i < triangleHangLevels(opts); i++) {
-      left.push(-yieldWidth / 2)
-      right.push(yieldWidth / 2)
+/** What a node draws itself: its label, its branches (or triangle) and its domains. */
+function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
+  const { opts, rowY, scaleY } = ctx
+  {
+    const { node, localX: x, top } = n
+    if (node.label.length > 0) {
+      const w = measureLabelWidth(node, opts)
+      const [t, b] = labelBand(node.label, opts)
+      text.box(x - w / 2, top + t, x + w / 2, top + b)
+    } else {
+      line.box(x - 0.5, top, x + 0.5, top + 1)
     }
-    return { root: local, contours: { left, right } }
-  }
-
-  if (isTerminal(node)) {
-    const local: LocalNode = { node, localX: 0, width: labelWidth, children: [] }
-    return {
-      root: local,
-      contours: { left: [-labelWidth / 2], right: [labelWidth / 2] },
+    const start = branchStart(node, top, opts)
+    const base = Math.max((rowY[n.depth + 1] ?? rowY[n.depth] + opts.rowHeight) * scaleY, start + 4)
+    if (node.isTriangle) {
+      const w = measureYieldWidth(node, opts)
+      line.polygon([{ x, y: start }, { x: x + w / 2, y: base }, { x: x - w / 2, y: base }])
+      const [t, b] = labelBand(node.triangleYield ?? [], opts)
+      text.box(x - w / 2, base + t, x + w / 2, base + b)
+    } else if (node.roof) {
+      const l = Math.min(...n.children.map((c) => c.localX - Math.max(c.width, opts.minNodeWidth) / 2))
+      const r = Math.max(...n.children.map((c) => c.localX + Math.max(c.width, opts.minNodeWidth) / 2))
+      line.polygon([{ x, y: start }, { x: r, y: base }, { x: l, y: base }])
+    } else {
+      n.children.forEach((c, i) => {
+        const style = node.branchStyles?.[i]
+        if (style?.lineType === 'none') return
+        line.segment({ x, y: start }, { x: c.localX, y: c.top }, ptToPx(style?.widthPt ?? opts.branchWidthPt) / 2)
+      })
     }
+    for (const spec of ctx.domains.get(node.path) ?? []) domainOutline(n, spec, ctx, line)
   }
+}
 
-  const width = labelWidth
-  const childResults = node.children.map((c) => (node.roof ? roofChild(buildSubtree(c, opts, domains)) : buildSubtree(c, opts, domains)))
-  const combined: Contours = { left: [], right: [] }
-  const offsets: number[] = []
-  for (const cr of childResults) {
-    offsets.push(mergeChild(combined, cr.contours, opts.siblingGap))
+/** A `\domain` around `top`, as render/domainGeometry.ts draws it. */
+function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Outline) {
+  const { opts, rowY, scaleY } = ctx
+  const pad = ptToPx(spec.paddingPt)
+  const points: Point[] = []
+  const box = (x1: number, y1: number, x2: number, y2: number) =>
+    points.push({ x: x1 - pad, y: y1 - pad }, { x: x2 + pad, y: y1 - pad }, { x: x2 + pad, y: y2 + pad }, { x: x1 - pad, y: y2 + pad })
+  const visit = (n: LocalNode) => {
+    if (n.node.label.length > 0) {
+      const width = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+      const bottom = Math.max(n.top + opts.fontSize * 1.25, n.top + measureLabelHeight(n.node, opts))
+      box(n.localX - width / 2, n.top + opts.fontSize * 0.1, n.localX + width / 2, bottom)
+    } else {
+      points.push({ x: n.localX, y: n.top - pad })
+    }
+    if (n.node.isTriangle) {
+      const start = branchStart(n.node, n.top, opts)
+      const base = Math.max((rowY[n.depth + 1] ?? rowY[n.depth] + opts.rowHeight) * scaleY, start + 4)
+      const bottom = n.node.triangleYield ? base + opts.fontSize * 1.25 : base
+      box(n.localX - n.width / 2, base, n.localX + n.width / 2, bottom)
+    }
+    n.children.forEach(visit)
   }
+  visit(top)
+  if (spec.shape === 'hull') {
+    const apexY = top.node.label.length > 0 ? top.top + opts.fontSize * 0.1 - pad - opts.fontSize * 0.6 : top.top - pad
+    into.polygon(houseShape({ x: top.localX, y: apexY }, points))
+    return
+  }
+  const minX = Math.min(...points.map((q) => q.x))
+  const minY = Math.min(...points.map((q) => q.y))
+  const maxX = Math.max(...points.map((q) => q.x))
+  const maxY = Math.max(...points.map((q) => q.y))
+  if (spec.shape === 'square') {
+    into.box(minX, minY, maxX, maxY)
+    return
+  }
+  const w = ((maxX - minX) * (Math.SQRT2 - 1)) / 2
+  const h = ((maxY - minY) * (Math.SQRT2 - 1)) / 2
+  into.ellipse(minX - w, minY - h, maxX + w, maxY + h)
+}
 
-  const positionedChildren: LocalNode[] = childResults.map((cr, i) =>
-    shiftLocal(cr.root, offsets[i]),
+/** How far right of the subtrees before it (`placed`) a sister must go. */
+function offsetFor(placed: Shape, next: Shape, opts: LayoutOptions): number {
+  const f = opts.fontSize
+  return Math.max(
+    separation(placed.text, next.text, opts.siblingGap),
+    separation(placed.text, next.line, TEXT_LINE_GAP * f),
+    separation(placed.line, next.text, TEXT_LINE_GAP * f),
+    separation(placed.line, next.line, LINE_LINE_GAP * f),
   )
+}
 
-  const firstX = positionedChildren[0].localX
-  const lastX = positionedChildren[positionedChildren.length - 1].localX
-  const centerX = (firstX + lastX) / 2
-
-  const local: LocalNode = {
-    node,
-    localX: 0,
-    width,
-    children: positionedChildren.map((c) => shiftLocal(c, -centerX)),
+/** Lays out a subtree: its children side by side, each as far left as what it draws
+ *  allows at every height, then spread apart to its group's slope if they came closer.
+ *  A group is a fork and the forks down its last branches (IP, I', VP in
+ *  [IP NP [I' I [VP V NP]]]): their left branches line up along one straight line, and
+ *  are spread alike, while a specifier (NP here) starts a group of its own (user's
+ *  choice, 2026-12-22). `group` is the path of the group's first fork. */
+function buildSubtree(node: TreeNode, depth: number, underRoof: boolean, ctx: Context, group = node.path): SubtreeResult {
+  const { opts } = ctx
+  const top = nodeTop(depth, isDropped(node, underRoof), ctx)
+  const labelWidth = measureLabelWidth(node, opts)
+  if (node.isTriangle || isTerminal(node)) {
+    const width = node.isTriangle ? Math.max(labelWidth, measureYieldWidth(node, opts)) : labelWidth
+    const root: LocalNode = { node, localX: 0, width, top, depth, children: [] }
+    return { root, shape: shapeOf(root, ctx) }
   }
 
-  const extended = extendBranches(local, opts)
-  if (extended) return { root: extended, contours: contoursOf(extended, opts) }
+  const lastChild = node.children.length - 1
+  const childResults = node.children.map((c, i) => buildSubtree(c, depth + 1, node.roof === true, ctx, i === lastChild ? group : c.path))
+  const placed: Shape = { text: new Outline(), line: new Outline() }
+  const offsets: number[] = []
+  childResults.forEach((cr, i) => {
+    const offset = i === 0 ? 0 : Math.max(offsets[i - 1], offsetFor(placed, cr.shape, opts))
+    offsets.push(offset)
+    placed.text.add(cr.shape.text, offset)
+    placed.line.add(cr.shape.line, offset)
+  })
 
-  const ownContours: Contours = { left: [-width / 2], right: [width / 2] }
-  for (let d = 0; d < combined.left.length; d++) {
-    ownContours.left[d + 1] = combined.left[d] - centerX
-    ownContours.right[d + 1] = combined.right[d] - centerX
-  }
-  // A roof's base runs at about the height of its own label row, so sisters on that row
-  // (say a C to its left) must keep clear of the whole base, not just of the label.
-  if (node.roof) {
-    for (const c of local.children) {
-      const half = Math.max(c.width, opts.minNodeWidth) / 2
-      ownContours.left[0] = Math.min(ownContours.left[0], c.localX - half)
-      ownContours.right[0] = Math.max(ownContours.right[0], c.localX + half)
+  // A fork drawn with two branches or more is spread to its group's slope, its children
+  // moved apart evenly. Triangles and roofs keep their own angle.
+  const drawn = node.children.filter((_, i) => node.branchStyles?.[i]?.lineType !== 'none').length
+  const last = offsets.length - 1
+  if (!node.roof && !isDropped(node, underRoof) && drawn >= 2 && last > 0) {
+    const dy = childResults[0].root.top - top
+    const spread = (offsets[last] - offsets[0]) / 2
+    if (dy > 0) {
+      ctx.needed.set(group, [...(ctx.needed.get(group) ?? []), spread / dy])
+      const extra = Math.max(0, (ctx.slopes.get(group) ?? 0) * dy - spread) * 2
+      if (extra > 0) offsets.forEach((_, i) => (offsets[i] += (extra * i) / last))
     }
   }
 
-  return { root: local, contours: ownContours }
+  const positioned = childResults.map((cr, i) => shiftLocal(cr.root, offsets[i]))
+  const centerX = (positioned[0].localX + positioned[last].localX) / 2
+  const root: LocalNode = { node, localX: 0, width: labelWidth, top, depth, children: positioned.map((c) => shiftLocal(c, -centerX)) }
+  const extended = extendBranches(root, opts)
+  if (extended) return { root: extended, shape: shapeOf(extended, ctx) }
+  // What the children draw, where they now are, and what this node adds.
+  const shape: Shape = { text: new Outline(), line: new Outline() }
+  childResults.forEach((cr, i) => {
+    shape.text.add(cr.shape.text, offsets[i] - centerX)
+    shape.line.add(cr.shape.line, offsets[i] - centerX)
+  })
+  partsOf(root, ctx, shape)
+  return { root, shape }
 }
 
 /** Where an outermost branch of `local` runs through a pass-through node (no label, all
@@ -311,31 +390,8 @@ function extendBranches(local: LocalNode, opts: LayoutOptions): LocalNode | null
   return moved ? { ...local, children } : null
 }
 
-/** The outline of a finished subtree, row by row. */
-function contoursOf(root: LocalNode, opts: LayoutOptions): Contours {
-  const contours: Contours = { left: [], right: [] }
-  const cover = (row: number, x: number, width: number) => {
-    contours.left[row] = Math.min(contours.left[row] ?? Infinity, x - width / 2)
-    contours.right[row] = Math.max(contours.right[row] ?? -Infinity, x + width / 2)
-  }
-  const visit = (n: LocalNode, row: number) => {
-    cover(row, n.localX, measureLabelWidth(n.node, opts))
-    if (n.node.isTriangle) {
-      for (let i = 1; i <= triangleHangLevels(opts); i++) cover(row + i, n.localX, measureYieldWidth(n.node, opts))
-    }
-    n.children.forEach((c) => visit(c, row + 1))
-  }
-  visit(root, 0)
-  return contours
-}
-
 function shiftLocal(n: LocalNode, dx: number): LocalNode {
-  return {
-    node: n.node,
-    localX: n.localX + dx,
-    width: n.width,
-    children: n.children.map((c) => shiftLocal(c, dx)),
-  }
+  return { ...n, localX: n.localX + dx, children: n.children.map((c) => shiftLocal(c, dx)) }
 }
 
 function toLayoutNode(
@@ -351,7 +407,7 @@ function toLayoutNode(
   // Sisters therefore always share a height, since they share a parent and depth. Only
   // an unlabeled phrase (or triangle) under a roof starts a little lower, so that its
   // branches do not meet at the roof's base.
-  const drop = underRoof && local.node.label.length === 0 && (local.children.length > 0 || local.node.isTriangle) ? ROOF_DROP * opts.fontSize : 0
+  const drop = isDropped(local.node, underRoof) ? ROOF_DROP * opts.fontSize : 0
   const y = rowY[depth] + drop
   const ln: LayoutNode = {
     node: local.node,
@@ -404,16 +460,45 @@ function computeRowY(tree: TreeNode, opts: LayoutOptions): number[] {
 
 export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {}): LayoutResult {
   const opts: LayoutOptions = { ...defaultLayoutOptions, ...options }
-  const { root: localRoot, contours } = buildSubtree(tree, opts, domainRoom(tree))
+  const rowY = computeRowY(tree, opts)
+  const domains = new Map<string, DomainSpec[]>()
+  for (const d of tree.domains ?? []) domains.set(d.path, [...(domains.get(d.path) ?? []), d])
+  const base = { opts, rowY, scaleY: opts.scaleY ?? 1, domains }
+  const build = (slopes: Map<string, number>) => {
+    const ctx: Context = { ...base, slopes, needed: new Map() }
+    return { ...buildSubtree(tree, 0, false, ctx), needed: ctx.needed }
+  }
+  // Packed as tight as can be first. Then each group's forks are spread to the slope at
+  // least `SLOPE_SHARE` of them take; the others keep the gentler slope they need.
+  // Spreading the lower forks of a group makes the upper ones need more, so the slopes
+  // are found again from what that gives, until they settle (each round moves them by
+  // about half as much as the one before).
+  let slopes = new Map<string, number>()
+  let result = build(slopes)
+  for (let round = 0; round < 6; round++) {
+    const next = new Map<string, number>()
+    for (const [group, needs] of result.needed) {
+      const sorted = [...needs].sort((a, b) => a - b)
+      // The most demanding fifth (at least one: often the fork a specifier hangs from)
+      // keeps the slope it needs.
+      const keep = sorted.length - Math.max(1, Math.floor(sorted.length * (1 - SLOPE_SHARE)))
+      if (keep > 0) next.set(group, Math.max(slopes.get(group) ?? 0, sorted[keep - 1]))
+    }
+    const settled = [...next].every(([g, v]) => Math.abs(v - (slopes.get(g) ?? 0)) < 0.02)
+    slopes = next
+    result = build(slopes)
+    if (settled) break
+  }
+  const { root: localRoot, shape } = result
 
-  const minLeft = Math.min(...contours.left)
+  const extents = [shape.text.extent(), shape.line.extent()].filter((e) => e !== null)
+  const minLeft = Math.min(...extents.map((e) => e.min))
   const offsetX = -minLeft
 
-  const rowY = computeRowY(tree, opts)
   const nodesByPath = new Map<string, LayoutNode>()
   const root = toLayoutNode(localRoot, 0, offsetX, opts, rowY, nodesByPath)
 
-  const maxRight = Math.max(...contours.right)
+  const maxRight = Math.max(...extents.map((e) => e.max))
   const width = maxRight - minLeft
 
   // Bounding height = the deepest extent any single node actually reaches: a plain

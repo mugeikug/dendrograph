@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseDocument } from './parser'
-import { layoutTree } from './layout'
+import { defaultLayoutOptions, layoutTree } from './layout'
+import { roofGeometry } from '../render/geometry'
+import { domainDrawings } from '../render/domainGeometry'
 import { branchLines } from './branchStyle'
 import { treeToForestCode } from '../export/forest'
 import type { TreeNode } from './treeModel'
@@ -116,12 +118,15 @@ describe('room for roofs and domains', () => {
   const nodes = (l: ReturnType<typeof layoutTree>) => [...l.nodesByPath.values()]
   const byText = (l: ReturnType<typeof layoutTree>, t: string) => nodes(l).find((n) => texts(n.node) === t)!
 
-  it('keeps a sister clear of the base of a roof beside it', () => {
+  it('keeps a sister clear of the side of a roof beside it', () => {
     const l = layoutTree(parseDocument('[CP C [! aaaaaaaa [XP bbbbbbbb] cccccccc]]').tree)
     const c = byText(l, 'C')
     const roof = l.nodesByPath.get(c.node.path.replace(/0$/, '1'))!
-    const baseLeft = Math.min(...roof.children.map((k) => k.x - k.width / 2))
-    expect(c.x + c.width / 2).toBeLessThanOrEqual(baseLeft)
+    const { apex, left } = roofGeometry(roof, {}, defaultLayoutOptions)
+    // Where the roof's left side is at the bottom of C's letters.
+    const y = c.y + defaultLayoutOptions.fontSize * 1.25
+    const x = apex.x + ((left.x - apex.x) * (y - apex.y)) / (left.y - apex.y)
+    expect(c.x + c.width / 2).toBeLessThanOrEqual(x)
   })
 
   it('keeps sisters outside a domain, padding included', () => {
@@ -131,10 +136,11 @@ describe('room for roofs and domains', () => {
     const l = layoutTree(doc.tree)
     const gap = (x: ReturnType<typeof layoutTree>) => byText(x, 'which').x - byText(x, 'read').x
     expect(gap(l)).toBeGreaterThan(gap(plain))
+    // "read" keeps clear of the box, padding included, at the height of its letters.
     const read = byText(l, 'read')
-    const np = byText(l, 'NP')
-    const inside = [np, ...np.children, ...np.children.flatMap((k) => k.children)]
-    const left = Math.min(...inside.map((k) => k.x - k.width / 2))
-    expect(read.x + read.width / 2).toBeLessThanOrEqual(left - 8) // 6pt = 8px
+    const [box] = domainDrawings(l, defaultLayoutOptions)
+    if (box.kind !== 'rect') throw new Error('a box expected')
+    const word = defaultLayoutOptions.measureText('read', defaultLayoutOptions.fontSize) / 2
+    expect(read.x + word).toBeLessThanOrEqual(box.box.x)
   })
 })

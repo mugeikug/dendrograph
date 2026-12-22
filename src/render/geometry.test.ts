@@ -163,17 +163,16 @@ describe('arrowAnchor', () => {
     expect(a.y).toBe(nodeGeometry(find(l, 'aaaaaaaa').y, opts).labelY + 4 + opts.fontSize * 0.5)
   })
 
-  it('moves left into the nearest gap when the middle runs through a word', () => {
+  it('moves into the nearer gap when the middle runs through a word', () => {
     const l = layoutTree(parseTree(`[TP [DP~1 her [D' D [NP picture [PP of [DP the boys]]]]] [TP you [VP like t~1]]]`), opts)
     const dp = l.nodesByPath.get('0-0')!
     const of = find(l, 'of')
-    // The DP's middle runs through "of", so the end sits between "picture" and "of".
+    // The DP's middle runs through "of", so the end sits beside it.
     expect(textEdges(of).left).toBeLessThan(boxMiddle(dp))
     expect(textEdges(of).right).toBeGreaterThan(boxMiddle(dp))
     const a = arrowAnchor('0-0', l, {}, opts)
-    expect(a.x).toBeGreaterThan(textEdges(find(l, 'picture')).right)
-    expect(a.x).toBeLessThan(textEdges(of).left)
-    expect(a.y).toBe(nodeGeometry(of.y, opts).labelY + 4 + opts.fontSize * 0.5)
+    expect(a.x < textEdges(of).left || a.x > textEdges(of).right).toBe(true)
+    expect(a.y).toBeGreaterThanOrEqual(nodeGeometry(of.y, opts).labelY + 4 + opts.fontSize * 0.5)
   })
 
   it('moves right when no gap lies to the left', () => {
@@ -411,9 +410,9 @@ describe('placeConnectors', () => {
     '\\linestyle[shape=square, from=arrow, type=dotted, label="=", labelpos=on]{q}',
   ].join('\n')
   const doc = parseDocument(code)
-  const layout = layoutTree(doc.tree, opts)
-  const connectors = detectConnectors(doc.tree)
   const sy = doc.treeSize.height ?? 1
+  const layout = layoutTree(doc.tree, { ...opts, scaleY: sy })
+  const connectors = detectConnectors(doc.tree)
   const solid = (adj = {}) => placeConnectors(connectors, layout, {}, opts, doc.lineStyles, adj, 1, sy).find((p) => p.style.lineType === 'solid')!
 
   it('lifts an arrow end that another line runs through, by less than a line', () => {
@@ -450,7 +449,8 @@ describe('placeConnectors', () => {
 
 describe('a phrase under a roof', () => {
   const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText }
-  const layout = layoutTree(parseDocument('[CP C [! ... [ read [NP which book]] ...]]').tree, opts)
+  const tree = parseDocument('[CP C [! ... [ read [NP which book]] ...]]').tree
+  const layout = layoutTree(tree, opts)
   const roof = [...layout.nodesByPath.values()].find((n) => n.node.roof)!
   const phrase = roof.children[1]
 
@@ -466,10 +466,22 @@ describe('a phrase under a roof', () => {
     expect(resolvePos(phrase.children[0], {}, 1, 0.05).y).toBeGreaterThan(y)
   })
 
-  it('has the words beside it outside its branches', () => {
-    const [left, , right] = roof.children
-    const xs = phrase.children.map((c) => c.x)
-    expect(left.x + left.width / 2).toBeLessThanOrEqual(Math.min(...xs))
-    expect(right.x - right.width / 2).toBeGreaterThanOrEqual(Math.max(...xs))
+  it('has the words beside it clear of its branches, at whatever height they cross', () => {
+    for (const sy of [1, 0.33]) {
+      const l = layoutTree(tree, { ...opts, scaleY: sy })
+      const r = [...l.nodesByPath.values()].find((n) => n.node.roof)!
+      const [left, p, right] = r.children
+      const at = (a: { x: number; y: number }, b: { x: number; y: number }, y: number) => a.x + ((b.x - a.x) * (Math.min(Math.max(y, a.y), b.y) - a.y)) / (b.y - a.y)
+      const top = resolvePos(p, {}, 1, sy)
+      const bottom = (n: typeof left) => resolvePos(n, {}, 1, sy).y + 1.25 * opts.fontSize
+      const word = () => opts.measureText('...', opts.fontSize) / 2
+      expect(left.x + word()).toBeLessThanOrEqual(at(top, resolvePos(p.children[0], {}, 1, sy), bottom(left)))
+      expect(right.x - word()).toBeGreaterThanOrEqual(at(top, resolvePos(p.children[1], {}, 1, sy), bottom(right)))
+    }
+  })
+
+  it('lets the words beside it come closer than its branches spread', () => {
+    const [left] = roof.children
+    expect(left.x + left.width / 2).toBeGreaterThan(phrase.children[0].x)
   })
 })

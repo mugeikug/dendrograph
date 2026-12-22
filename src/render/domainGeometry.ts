@@ -1,6 +1,9 @@
 import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { ptToPx, type DomainSpec } from '../core/lineStyle'
+import { houseShape } from '../core/outline'
 import { nodeGeometry, resolvePos, triangleGeometry, type Adjustments, type Point } from './geometry'
+
+export { houseShape }
 
 /** A `\domain` ready to draw: a box or an oval (`box` its bounding box), or a polygon. */
 export type DomainDrawing =
@@ -32,34 +35,6 @@ function constituentPoints(top: LayoutNode, opts: LayoutOptions, adjustments: Ad
   }
   visit(top)
   return points
-}
-
-/** A house around `points`: a roof from `apex` down to the walls of the box the points
- *  fill, each slope as high as it can go and still pass over every point on its side.
- *  Clockwise on screen, from the apex. */
-export function houseShape(apex: Point, points: Point[]): Point[] {
-  const minX = Math.min(apex.x, ...points.map((q) => q.x))
-  const maxX = Math.max(apex.x, ...points.map((q) => q.x))
-  const maxY = Math.max(apex.y, ...points.map((q) => q.y))
-  // How far down a wall the slope on that side meets it: the slope from the apex to
-  // (wallX, y) passes over a point between them when y is no lower than this.
-  const eave = (wallX: number): number => {
-    let y = maxY
-    for (const q of points) {
-      const t = (q.x - apex.x) / (wallX - apex.x) // 0 under the apex, 1 at the wall
-      if (!(t > 0)) continue
-      y = Math.min(y, apex.y + (q.y - apex.y) / t)
-    }
-    return Math.max(apex.y, y)
-  }
-  // Both eaves at one height, the higher of the two (a higher eave still passes over
-  // everything), so the house stands level even when the node is off its middle.
-  const y = Math.min(maxX > apex.x ? eave(maxX) : maxY, minX < apex.x ? eave(minX) : maxY)
-  const corners: Point[] = [apex]
-  if (maxX > apex.x) corners.push({ x: maxX, y })
-  corners.push({ x: maxX, y: maxY }, { x: minX, y: maxY })
-  if (minX < apex.x) corners.push({ x: minX, y })
-  return corners
 }
 
 /** Every `\domain` of the tree (see `TreeNode.domains`), in the order written: later

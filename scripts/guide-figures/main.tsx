@@ -16,7 +16,7 @@ const examples: { name: string; code: string; handles?: boolean }[] = await (awa
 const out: Record<string, string> = {}
 for (const { name, code, handles } of examples) {
   const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(code)
-  const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1 }
+  const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1 }
   const layout = layoutTree(tree, options)
   const host = document.createElement('div')
   document.body.append(host)

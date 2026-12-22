@@ -115,3 +115,24 @@ describe('layoutTree', () => {
     })
   })
 })
+
+describe('slopes', () => {
+  const plain = { ...defaultLayoutOptions, measureText: approximateMeasureText }
+  // Half the distance between a fork's outermost children, per unit of height.
+  const slope = (n: ReturnType<typeof layoutTree>['root']) => (n.children[n.children.length - 1].x - n.children[0].x) / 2 / (n.children[0].y - n.y)
+
+  it('spreads the forks down a line of last branches alike, all but the most demanding', () => {
+    const { root } = layoutTree(parseTree("[IP [NP the [N' old man]] [I' will [VP see [NP her]]]]"), plain)
+    const ibar = root.children[1]
+    const vp = ibar.children[1]
+    expect(slope(ibar)).toBeCloseTo(slope(vp), 3)
+    expect(slope(root)).toBeGreaterThan(slope(ibar))
+  })
+
+  it('spreads a specifier on its own', () => {
+    const { root } = layoutTree(parseTree("[IP [NP the [N' very [N' old man]]] [I' will [VP see [NP her]]]]"), plain)
+    const outer = root.children[0].children[1]
+    const inner = outer.children[1]
+    expect(slope(outer)).toBeCloseTo(slope(inner), 3)
+  })
+})

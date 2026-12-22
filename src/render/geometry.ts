@@ -1,4 +1,4 @@
-import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { defaultLayoutOptions, dropShift, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
@@ -38,15 +38,7 @@ export function resolvePos(n: LayoutNode, adjustments: Adjustments, scaleX = 1, 
   return { x: (n.x + (adj?.dx ?? 0)) * scaleX, y: (n.y + (adj?.dy ?? 0)) * scaleY + dropShift(n, scaleY) }
 }
 
-/** What `resolvePos` adds to a node's scaled y so that its `LayoutNode.drop` keeps its
- *  full size when \treesize shrinks the rows, as long as a third of it is left for its
- *  branches below. */
-export function dropShift(n: LayoutNode, scaleY = 1): number {
-  const drop = n.drop ?? 0
-  if (drop === 0 || scaleY >= 1) return 0
-  const room = (n.rowBelow + drop) * scaleY - drop / 3
-  return Math.max(drop * scaleY, Math.min(drop, room)) - drop * scaleY
-}
+export { dropShift }
 
 /** Vertical breakdown from a (possibly manually-adjusted) top-y: the label sits on a
  *  shared row (see `triangleGeometry` for what hangs below a triangle node's label).

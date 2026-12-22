@@ -110,7 +110,8 @@ function App() {
     try {
       const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(activeEntry.input)
       // What the notation says wins over the fields below the input box.
-      const options = { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt }
+      // The vertical scale decides how close things at different heights may come.
+      const options = { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y }
       return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt }
     } catch (e) {
       return {
@@ -123,7 +124,7 @@ function App() {
         codeBranchWidthPt: undefined,
       }
     }
-  }, [activeEntry.input, activeEntry.branchWidthPt])
+  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y])
 
   const aspectScale: AspectScale = {
     x: treeSize.width ?? activeEntry.aspectScale.x,
