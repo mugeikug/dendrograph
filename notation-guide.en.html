@@ -349,6 +349,7 @@
       <li><a href="#triangle">Triangles (unexpanded phrases)</a></li>
       <li><a href="#script">Superscripts and subscripts</a></li>
       <li><a href="#style">Italic and bold</a></li>
+      <li><a href="#spacing">Spaces and overhangs</a></li>
       <li><a href="#arrow">Movement arrows</a></li>
       <li><a href="#linestyle">Arrow and connector styles (advanced)</a></li>
       <li><a href="#anchor">Pointing at part of a word</a></li>
@@ -432,6 +433,22 @@
         <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
         <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>Displayed as <i>John</i> and <b>loves</b>.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="spacing">
+      <h2>Spaces and overhangs (fine positioning)</h2>
+      <p class="desc">Inside a label you can use TeX's spacing commands. A label is centered as a whole, spaces included, so a space before a label moves its text right by half the space. Spaces typed as they are inside <code>{ }</code> are dropped at both ends, and several in a row count as one (as they are shown on screen).</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Spaces</strong>: <code>\,</code> (1/6 em), <code>\:</code> (2/9 em), <code>\;</code> (5/18 em), <code>\quad</code> (1 em), <code>\qquad</code> (2 em), <code>\ </code> (one word space), <code>\hspace{0.5em}</code> or <code>\hspace{2pt}</code> (a width of your own, in em, pt, mm, cm or in). <code>\!</code> takes 1/6 em away instead</li>
+        <li><strong>Overhangs</strong>: what is inside <code>\rlap{...}</code> takes no width and sticks out to the right. With <code>NP\rlap{-ga}</code>, the branches come out right under NP, and "-ga" hangs to its right. <code>\llap{...}</code> sticks out to the left. The part sticking out is still kept clear of the words and phrases beside it</li>
+        <li>The Forest code export passes the commands on to LaTeX as written</li>
+        <li>In Word, a space becomes a space character of that width. Word cannot put a letter left of the one before it, though, so an <code>\rlap</code> or <code>\llap</code> in the middle of a label comes out side by side with what follows instead of over it, and <code>\!</code> takes away no more than the width of the letter before it. An <code>\llap</code> at the start of a label and an <code>\rlap</code> at its end come out as on screen</li>
+      </ul>
+      <div class="example">
+        <div class="code">[NP [RC pro_{i} [VP [NP\rlap{-を} [NP\rlap{-の} 愛しい_{A} 二人_{N}] 子_{N}] 待っていた_{V}]] 部屋_{N}]</div>
+        <div class="figure"><img src="guide-figures/spacing-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A Japanese example: the branches come out right under "NP", and the case particles "-を" (-o) and "-の" (-no) hang to the right of NP.</div>
       </div>
     </section>
 

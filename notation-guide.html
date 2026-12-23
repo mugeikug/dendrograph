@@ -349,6 +349,7 @@
       <li><a href="#triangle">三角ノード</a></li>
       <li><a href="#script">上付き・下付き</a></li>
       <li><a href="#style">イタリック・ボールド</a></li>
+      <li><a href="#spacing">空白とはみ出し</a></li>
       <li><a href="#arrow">移動の矢印</a></li>
       <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
       <li><a href="#anchor">語の一部を指す</a></li>
@@ -431,6 +432,22 @@
         <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
         <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span><i>John</i>、<b>loves</b> のように表示されます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="spacing">
+      <h2>空白とはみ出し(位置の微調整)</h2>
+      <p class="desc">ラベルの中では、TeX と同じ空白の命令が使えます。ラベルは空白も含めた全体で中央に置かれるので、ラベルの前に空白を入れると、その半分だけ文字が右に寄ります。<code>{ }</code> の中にそのまま打った空白は、両端のものは無視され、続けて打ったものは1つにまとめられます(画面の表示と同じです)。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>空白</strong>: <code>\,</code>(1/6字分)、<code>\:</code>(2/9字分)、<code>\;</code>(5/18字分)、<code>\quad</code>(1字分)、<code>\qquad</code>(2字分)、<code>\ </code>(語の間の空白1つ分)、<code>\hspace{0.5em}</code>・<code>\hspace{2pt}</code>(幅を指定。単位は em・pt・mm・cm・in)。<code>\!</code> は逆に1/6字分詰めます</li>
+        <li><strong>はみ出し</strong>: <code>\rlap{...}</code> の中身は幅のないものとして扱われ、右へはみ出します。<code>NP\rlap{-が}</code> と書くと、枝は NP の真下から出て、「-が」はその右に付きます。<code>\llap{...}</code> は左へはみ出します。はみ出した部分も、隣の語や句に重ならないよう離して配置します</li>
+        <li>Forest コードの書き出しでは、書いた命令がそのまま LaTeX に渡ります</li>
+        <li>Word に挿入すると、空白は幅を変えた空白文字になります。ただし Word では文字を前の文字より左に置けないため、ラベルの途中に書いた <code>\rlap</code>・<code>\llap</code> は重ならずに横に並び、<code>\!</code> は直前の文字の幅までしか詰められません。ラベルの初めの <code>\llap</code> と終わりの <code>\rlap</code> は、画面と同じように表示されます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[NP [RC pro_{i} [VP [NP\rlap{-を} [NP\rlap{-の} 愛しい_{A} 二人_{N}] 子_{N}] 待っていた_{V}]] 部屋_{N}]</div>
+        <div class="figure"><img src="guide-figures/spacing-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>枝は「NP」の真下から出て、「-を」「-の」は NP の右にはみ出します。</div>
       </div>
     </section>
 
