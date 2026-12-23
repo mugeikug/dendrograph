@@ -1,7 +1,7 @@
 import { passThroughIndex } from './branchStyle'
 import { ptToPx, type DomainSpec } from './lineStyle'
 import { houseShape, Outline, separation, type Point } from './outline'
-import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
+import { isTerminal, plainText, type LabelSegment, type LabelSpace, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
 import type { LabelFont } from './fontStyle'
 
@@ -81,8 +81,111 @@ function hasMathSegment(segments: LabelSegment[] | undefined): boolean {
  *  with per-segment cursor advances that exactly match what the layout engine assumed,
  *  keeping centering consistent with the horizontal space actually reserved. */
 export function measureSegmentWidth(seg: LabelSegment, opts: LayoutOptions): number {
+  if (seg.space) return spaceWidth(seg.space, opts)
   if (seg.script === 'math' && opts.measureMath) return opts.measureMath(seg.text, seg.display ?? false, opts.fontSize).widthPx
   return opts.measureText(seg.text, opts.fontSize, opts.font?.css)
+}
+
+/** A `\quad`-like space's width, in px (less than 0 for `\!`). */
+export function spaceWidth(space: LabelSpace, opts: LayoutOptions): number {
+  if (space.word) return opts.measureText(' ', opts.fontSize, opts.font?.css)
+  if (space.pt !== undefined) return ptToPx(space.pt)
+  return (space.em ?? 0) * opts.fontSize
+}
+
+/** Whether a label has a space command or a part in `\rlap`/`\llap`, and so must be
+ *  placed piece by piece (`placeSegments`). */
+export function hasPlacedParts(segments: LabelSegment[] | undefined): boolean {
+  return (segments ?? []).some((s) => s.space !== undefined || s.lap !== undefined)
+}
+
+/** Where each segment of a label goes: its left edge, from the point the label is centered
+ *  on, and its width; and how far the label reaches to either side of that point. What is
+ *  in `\rlap{…}` starts where it is written and `\llap{…}` ends there, both taking no room,
+ *  so the rest is what is centered: `NP\rlap{-ga}` has its branches under "NP". `drawn`:
+ *  sub- and superscripts at the smaller size they are drawn at (see `LabelText` in
+ *  TreeCanvas), else at full size, as the layout reserves room for them. */
+export function placeSegments(segments: LabelSegment[], opts: LayoutOptions, drawn: boolean): { lefts: number[]; widths: number[]; left: number; right: number } {
+  const widths = segments.map((seg) =>
+    drawn && (seg.script === 'sub' || seg.script === 'sup') ? opts.measureText(seg.text, opts.fontSize * 0.68, opts.font?.css) : measureSegmentWidth(seg, opts),
+  )
+  const lefts: number[] = []
+  let cursor = 0
+  for (let i = 0; i < segments.length; ) {
+    const lap = segments[i].lap
+    if (lap === undefined) {
+      lefts.push(cursor)
+      cursor += widths[i++]
+      continue
+    }
+    let end = i
+    while (end < segments.length && segments[end].lap === lap) end++
+    const total = widths.slice(i, end).reduce((a, b) => a + b, 0)
+    let x = lap === 'right' ? cursor : cursor - total
+    for (; i < end; i++) {
+      lefts.push(x)
+      x += widths[i]
+    }
+  }
+  const half = cursor / 2
+  for (let i = 0; i < lefts.length; i++) lefts[i] -= half
+  let left = Math.abs(half)
+  let right = Math.abs(half)
+  lefts.forEach((l, i) => {
+    left = Math.max(left, -l, -(l + widths[i]))
+    right = Math.max(right, l + widths[i], l)
+  })
+  return { lefts, widths, left, right }
+}
+
+/** How far a label reaches left and right of the point it is centered on, at the widths
+ *  the layout uses. */
+export function labelSides(segments: LabelSegment[], opts: LayoutOptions): { left: number; right: number } {
+  if (!hasPlacedParts(segments)) {
+    const w = measureSegmentsWidth(segments, opts)
+    return { left: w / 2, right: w / 2 }
+  }
+  const { left, right } = placeSegments(segments, opts, false)
+  return { left, right }
+}
+
+/** One piece of a label as Word draws it: a segment, with `after` px (less than 0) taken
+ *  off after its last letter; or a space of `gap` px. */
+export type LabelPiece = { seg: LabelSegment; after?: number } | { gap: number }
+
+/** A label as Word draws it. Word puts no letter left of the one before it (it takes
+ *  a letter's spacing down to its width and no further, as seen in Word 365), so:
+ *  - a space less than 0 (`\!`) narrows the letter before it, as far as Word lets it;
+ *  - parts in `\llap` at the label's start and `\rlap` at its end are plain text, and the
+ *    label's box is moved `shift` px right of its point instead, so that the rest stays
+ *    centered there; one in the middle of the label is plain text too, side by side
+ *    with what follows rather than over it. */
+export function labelPieces(segments: LabelSegment[], opts: LayoutOptions): { pieces: LabelPiece[]; shift: number } {
+  let first = 0
+  while (first < segments.length && segments[first].lap === 'left') first++
+  let last = segments.length
+  while (last > first && segments[last - 1].lap === 'right') last--
+  const width = (from: number, to: number) => segments.slice(from, to).reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+  const pieces: LabelPiece[] = []
+  let pending = 0
+  const flush = () => {
+    if (pending > 0) pieces.push({ gap: pending })
+    else if (pending < 0) {
+      const prev = pieces[pieces.length - 1]
+      if (prev && 'seg' in prev && prev.seg.script !== 'math' && prev.seg.text.length > 0) prev.after = (prev.after ?? 0) + pending
+    }
+    pending = 0
+  }
+  for (const seg of segments) {
+    if (seg.space) {
+      pending += spaceWidth(seg.space, opts)
+      continue
+    }
+    flush()
+    pieces.push({ seg })
+  }
+  flush()
+  return { pieces, shift: (width(last, segments.length) - width(0, first)) / 2 }
 }
 
 /** A label containing a `$...$` segment can't be measured as one flattened string (the
@@ -98,18 +201,30 @@ function measureSegmentsWidth(segments: LabelSegment[], opts: LayoutOptions): nu
  *  with the text at other sizes (\fontstyle). */
 const labelMargin = (opts: LayoutOptions) => opts.fontSize * 0.75
 
+/** The room a label takes left and right of its point, margin included. */
+function labelRoom(segments: LabelSegment[], opts: LayoutOptions): { left: number; right: number } {
+  if (!hasPlacedParts(segments)) {
+    const width = hasMathSegment(segments) ? measureSegmentsWidth(segments, opts) : opts.measureText(plainText(segments), opts.fontSize, opts.font?.css)
+    const half = Math.max(opts.minNodeWidth, width + labelMargin(opts)) / 2
+    return { left: half, right: half }
+  }
+  const { left, right } = placeSegments(segments, opts, false)
+  const m = labelMargin(opts) / 2
+  return { left: Math.max(opts.minNodeWidth / 2, left + m), right: Math.max(opts.minNodeWidth / 2, right + m) }
+}
+
+/** A label's width, as `LayoutNode.width`: as wide on both sides as on its wider one. */
 function measureLabelWidth(node: TreeNode, opts: LayoutOptions): number {
   // An unlabeled node is just a junction point -- it shouldn't reserve label-sized
   // room; its footprint is whatever its children actually need.
   if (node.label.length === 0) return 0
-  const width = hasMathSegment(node.label) ? measureSegmentsWidth(node.label, opts) : opts.measureText(plainText(node.label), opts.fontSize, opts.font?.css)
-  return Math.max(opts.minNodeWidth, width + labelMargin(opts))
+  const { left, right } = labelRoom(node.label, opts)
+  return 2 * Math.max(left, right)
 }
 
 function measureYieldWidth(node: TreeNode, opts: LayoutOptions): number {
-  const segments = node.triangleYield ?? []
-  const width = hasMathSegment(segments) ? measureSegmentsWidth(segments, opts) : opts.measureText(plainText(segments), opts.fontSize, opts.font?.css)
-  return Math.max(opts.minNodeWidth, width + labelMargin(opts))
+  const { left, right } = labelRoom(node.triangleYield ?? [], opts)
+  return 2 * Math.max(left, right)
 }
 
 /** How much taller than one normal text line this node's own label is, in px (0 for an
@@ -235,9 +350,9 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
   {
     const { node, localX: x, top } = n
     if (node.label.length > 0) {
-      const w = measureLabelWidth(node, opts)
+      const { left, right } = labelRoom(node.label, opts)
       const [t, b] = labelBand(node.label, opts)
-      text.box(x - w / 2, top + t, x + w / 2, top + b)
+      text.box(x - left, top + t, x + right, top + b)
     } else {
       line.box(x - 0.5, top, x + 0.5, top + 1)
     }
@@ -272,9 +387,9 @@ function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Out
     points.push({ x: x1 - pad, y: y1 - pad }, { x: x2 + pad, y: y1 - pad }, { x: x2 + pad, y: y2 + pad }, { x: x1 - pad, y: y2 + pad })
   const visit = (n: LocalNode) => {
     if (n.node.label.length > 0) {
-      const width = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+      const { left, right } = labelSides(n.node.label, opts)
       const bottom = Math.max(n.top + opts.fontSize * 1.25, n.top + measureLabelHeight(n.node, opts))
-      box(n.localX - width / 2, n.top + opts.fontSize * 0.1, n.localX + width / 2, bottom)
+      box(n.localX - left, n.top + opts.fontSize * 0.1, n.localX + right, bottom)
     } else {
       points.push({ x: n.localX, y: n.top - pad })
     }

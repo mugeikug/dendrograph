@@ -17,6 +17,21 @@ export interface LabelSegment {
   /** How many segments, from this one on, the name covers, when more than one: a group
    *  styled in parts, as in `_{[\it{q}]}\`q1`. */
   anchorSpan?: number
+  /** A space written as a TeX command (`\ `, `\,`, `\quad`, `\hspace{3pt}`…): a segment
+   *  with no text, only this width. */
+  space?: LabelSpace
+  /** Written inside `\rlap{…}` (`'right'`) or `\llap{…}` (`'left'`): drawn sticking out to
+   *  that side of where it is written, taking no width, as in TeX. */
+  lap?: 'left' | 'right'
+}
+
+/** A space's width: in em (of the label's font size), in pt, or the font's own space
+ *  (`word`, for `\ `). `tex` is the command as written, for the forest export. */
+export interface LabelSpace {
+  em?: number
+  pt?: number
+  word?: boolean
+  tex: string
 }
 
 export interface TreeNode {

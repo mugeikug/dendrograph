@@ -1,7 +1,7 @@
 import { zipSync, strToU8 } from 'fflate'
 import { commandPoints } from '../render/pathGeometry'
 import type { LabelSegment } from '../core/treeModel'
-import type { LayoutOptions } from '../core/layout'
+import { labelPieces, type LayoutOptions } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
 import type { LabelFont } from '../core/fontStyle'
 import { spPrBody, type ShapeSpec, type TreeShapes } from './ooxml'
@@ -36,11 +36,24 @@ function runFont(font: LabelFont | undefined): string {
 
 /** DrawingML text runs for a label. Sizes are in hundredths of a point; sub/superscript
  *  use the same `baseline` offsets Word itself writes for them (-25000 / 30000). */
-function drawingRuns(segments: LabelSegment[], fontSizePx: number, font?: LabelFont): string {
-  const basePt = Math.round(fontSizePx * 0.75 * 2) / 2
+function drawingRuns(segments: LabelSegment[], opts: LayoutOptions): string {
+  const font = opts.font
+  const basePt = Math.round(opts.fontSize * 0.75 * 2) / 2
   const sz = (pt: number) => Math.round(pt * 100)
-  return segments
-    .map((seg) => {
+  const space = opts.measureText(' ', opts.fontSize, font?.css)
+  return labelPieces(segments, opts)
+    .pieces.map((piece) => {
+      // A space: a no-break space, widened (`spc`, in hundredths of a pt), as in the Word
+      // output (ooxml.ts).
+      if ('gap' in piece) return `<a:r><a:rPr lang="en-US" sz="${sz(basePt)}" spc="${Math.round((piece.gap - space) * 75)}">${runFont(font)}</a:rPr><a:t>\u00A0</a:t></a:r>`
+      const seg = piece.seg
+      if (piece.after !== undefined && seg.script !== 'math') {
+        // Narrowed after its last letter (`\!`): that letter in a run of its own.
+        const letters = Array.from(seg.text)
+        const head = letters.slice(0, -1).join('')
+        const tail = drawingRuns([{ ...seg, text: letters[letters.length - 1] }], opts).replace('<a:rPr ', `<a:rPr spc="${Math.round(piece.after * 75)}" `)
+        return (head.length > 0 ? drawingRuns([{ ...seg, text: head }], opts) : '') + tail
+      }
       if (seg.script === 'math') {
         // Equations in DrawingML text live in `a14:m` (Office 2010+). The OMML from
         // mathml2omml carries WordprocessingML run properties (`w:rPr`), which have no
@@ -75,7 +88,7 @@ function toDrawingMl(s: ShapeSpec, opts: LayoutOptions): string {
     case 'area':
       return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr>${emptyTxSp()}</a:sp>`
     case 'text':
-      return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr txBox="1"/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr><a:txSp><a:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"><a:buNone/></a:pPr>${drawingRuns(s.segments, opts.fontSize, opts.font)}<a:endParaRPr lang="en-US" sz="${Math.round(opts.fontSize * 0.75 * 100)}"/></a:p></a:txBody><a:useSpRect/></a:txSp></a:sp>`
+      return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr txBox="1"/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr><a:txSp><a:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"><a:buNone/></a:pPr>${drawingRuns(s.segments, opts)}<a:endParaRPr lang="en-US" sz="${Math.round(opts.fontSize * 0.75 * 100)}"/></a:p></a:txBody><a:useSpRect/></a:txSp></a:sp>`
   }
 }
 

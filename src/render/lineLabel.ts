@@ -1,4 +1,4 @@
-import { measureLabelHeight, measureSegmentWidth, type LayoutOptions } from '../core/layout'
+import { labelSides, measureLabelHeight, type LayoutOptions } from '../core/layout'
 import type { LabelSegment } from '../core/treeModel'
 import type { Point } from './geometry'
 import type { PathCommand } from './pathGeometry'
@@ -104,7 +104,8 @@ export function placeLabel(runs: PathCommand[][], segments: LabelSegment[], posi
   const total = samples[samples.length - 1].s
   let mid = samples.find((q) => q.s >= total / 2) ?? samples[samples.length - 1]
   if (at) mid = samples.reduce((best, q) => (Math.hypot(q.p.x - at.x, q.p.y - at.y) < Math.hypot(best.p.x - at.x, best.p.y - at.y) ? q : best))
-  const w = segments.reduce((sum, seg) => sum + measureSegmentWidth(seg, opts), 0)
+  const sides = labelSides(segments, opts)
+  const w = sides.left + sides.right
   const mathHeight = measureLabelHeight({ path: '', label: segments, children: [], isTriangle: false }, opts)
   const h = Math.max(opts.fontSize * 1.1, mathHeight)
   let center = at ?? mid.p

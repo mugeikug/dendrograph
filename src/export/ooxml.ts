@@ -1,5 +1,5 @@
 import type { LabelSegment } from '../core/treeModel'
-import { measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { labelPieces, measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
 import type { LabelFont } from '../core/fontStyle'
 import type { Connector } from '../core/movement'
@@ -53,13 +53,28 @@ function runFonts(font: LabelFont | undefined): string {
   return `<w:rFonts w:ascii="${latin}" w:hAnsi="${latin}" w:cs="${latin}" w:eastAsia="${escapeXml(font.eastAsia)}"/>`
 }
 
-function runsFromSegments(segments: LabelSegment[], fontSizePx: number, font?: LabelFont): string {
-  const baseHalfPt = Math.round(fontSizePx * 0.75 * 2)
+function runsFromSegments(segments: LabelSegment[], opts: LayoutOptions): string {
+  const font = opts.font
+  const baseHalfPt = Math.round(opts.fontSize * 0.75 * 2)
   const fonts = runFonts(font)
-  // w:color comes after w:b / w:i and before w:sz in w:rPr.
+  // w:color comes after w:b / w:i and before w:sz in w:rPr, and w:spacing between them.
   const color = font?.color ? `<w:color w:val="${font.color.toUpperCase()}"/>` : ''
-  return segments
-    .map((seg) => {
+  const space = opts.measureText(' ', opts.fontSize, font?.css)
+  return labelPieces(segments, opts)
+    .pieces.map((piece) => {
+      // Letter spacing, in twentieths of a pt (it goes just before w:sz).
+      const spacing = (px: number) => `<w:spacing w:val="${Math.round(px * 15)}"/>`
+      // A space (`\quad`): a no-break space, which Word keeps at a line's ends, widened.
+      if ('gap' in piece) return `<w:r><w:rPr>${fonts}${color}${spacing(piece.gap - space)}<w:sz w:val="${baseHalfPt}"/></w:rPr><w:t xml:space="preserve">\u00A0</w:t></w:r>`
+      const seg = piece.seg
+      if (piece.after !== undefined && seg.script !== 'math') {
+        // Narrowed after its last letter (`\!`): that letter in a run of its own.
+        const letters = Array.from(seg.text)
+        const head = letters.slice(0, -1).join('')
+        const runs = runsFromSegments([{ ...seg, text: head }], opts)
+        const tail = runsFromSegments([{ ...seg, text: letters[letters.length - 1] }], opts).replace('<w:sz ', `${spacing(piece.after)}<w:sz `)
+        return (head.length > 0 ? runs : '') + tail
+      }
       // A native Word equation object -- not a text run at all. Verified against real
       // Word insertion (including a multi-row feature matrix with an auto-growing
       // bracket) that `<m:oMath>` renders correctly as a sibling of `<w:r>` runs inside
@@ -295,6 +310,10 @@ function toWps(s: ShapeSpec, opts: LayoutOptions): string {
   }
 }
 
+/** A label's text box. Its paragraph keeps off the document's line grid (`w:snapToGrid`
+ *  0): in a document with one, as Japanese Word makes them, a line with Japanese text in
+ *  it was moved down onto the grid and cut off by the bottom of the box (seen in Word
+ *  365, 2026-12-24). */
 function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: number, yEmu: number, wEmu: number, hEmu: number, opts: LayoutOptions): string {
   return `<wps:wsp>
   <wps:cNvPr id="${id}" name="${escapeXml(name)}${id}"/>
@@ -307,7 +326,7 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
   </wps:spPr>
   <wps:txbx>
     <w:txbxContent>
-      <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runsFromSegments(segments, opts.fontSize, opts.font)}</w:p>
+      <w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>${runsFromSegments(segments, opts)}</w:p>
     </w:txbxContent>
   </wps:txbx>
   <wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t">
@@ -526,7 +545,8 @@ export function buildTreeShapes(
         id: nextId++,
         name: 'Label',
         segments: n.node.label,
-        x: emuX(pos.x - n.width / 2),
+        // Moved right of the node as far as an `\rlap` at its end reaches (left for `\llap`).
+        x: emuX(pos.x + labelPieces(n.node.label, layoutOptions).shift - n.width / 2),
         y: emuY(g.topY),
         w: emuSize(n.width),
         h: emuSize(labelHeight),
@@ -556,7 +576,7 @@ export function buildTreeShapes(
           id: nextId++,
           name: 'Yield',
           segments: n.node.triangleYield,
-          x: emuX(pos.x - n.width / 2),
+          x: emuX(pos.x + labelPieces(n.node.triangleYield, layoutOptions).shift - n.width / 2),
           y: emuY(baseY),
           w: emuSize(n.width),
           h: emuSize(layoutOptions.fontSize * 1.5),

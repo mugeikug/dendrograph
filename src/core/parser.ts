@@ -1,5 +1,5 @@
 import { applyBranchStyles, type BranchLineType, type BranchStyleDirective, type BranchStyleSpec } from './branchStyle'
-import type { LabelSegment, TreeNode } from './treeModel'
+import type { LabelSegment, LabelSpace, TreeNode } from './treeModel'
 import { linkKey, type ConnectorShape, type DomainSpec, type EndMarker, type LineLabel, type LineStyleSpec, type LineType, type PathLineType, type PathSpec } from './lineStyle'
 import { parseColor } from './color'
 import { pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directiveArgs'
@@ -75,6 +75,15 @@ function parseInlineText(raw: string): LabelSegment[] {
         continue
       }
     }
+    if (ch === '\\') {
+      const space = readSpace(raw, i)
+      if (space) {
+        flush()
+        segments.push({ text: '', script: 'normal', space: space.space })
+        i = space.end
+        continue
+      }
+    }
     if (ch === '{') {
       const close = matchingBrace(raw, i)
       const { anchor, end } = close >= 0 ? readAnchor(raw, close + 1) : { anchor: undefined, end: 0 }
@@ -84,11 +93,64 @@ function parseInlineText(raw: string): LabelSegment[] {
         continue
       }
     }
+    // Spaces in a row count as one, as on screen and in TeX.
+    if (/\s/.test(ch)) {
+      if (!plain.endsWith(' ')) plain += ' '
+      i++
+      continue
+    }
     plain += ch
     i++
   }
   flush()
   return segments.map((seg) => (/[\uE000-\uE004]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
+}
+
+/** TeX's spacing commands, in em: the symbol ones, then the named ones. `\ ` is the
+ *  font's own space, as in TeX. */
+const SPACE_SYMBOLS: Record<string, number> = { ',': 3 / 18, ':': 4 / 18, '>': 4 / 18, ';': 5 / 18, '!': -3 / 18 }
+const SPACE_WORDS: Record<string, number> = { quad: 1, qquad: 2, enspace: 0.5, enskip: 0.5, thinspace: 1 / 6, negthinspace: -1 / 6 }
+/** `\hspace{…}` units other than em, in pt. */
+const SPACE_UNITS_PT: Record<string, number> = { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72 }
+
+/** A spacing command at `at` (a "\"), if one is written there. A named one takes the
+ *  spaces after it, as in TeX (`\quad NP`). */
+function readSpace(raw: string, at: number): { space: LabelSpace; end: number } | undefined {
+  const next = raw[at + 1]
+  if (next === ' ') return { space: { word: true, tex: '\\ ' }, end: at + 2 }
+  if (next !== undefined && SPACE_SYMBOLS[next] !== undefined) return { space: { em: SPACE_SYMBOLS[next], tex: `\\${next}` }, end: at + 2 }
+  const word = /^\\([A-Za-z]+)\s*/.exec(raw.slice(at, at + 40))
+  if (!word) return undefined
+  if (SPACE_WORDS[word[1]] !== undefined) return { space: { em: SPACE_WORDS[word[1]], tex: `\\${word[1]}` }, end: at + word[0].length }
+  const h = /^\\hspace\*?\s*\{\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\s*(em|pt|mm|cm|in)\s*\}/.exec(raw.slice(at, at + 60))
+  if (!h) return undefined
+  const value = Number(h[1])
+  const space: LabelSpace = h[2] === 'em' ? { em: value, tex: `\\hspace{${h[1]}em}` } : { pt: value * SPACE_UNITS_PT[h[2]], tex: `\\hspace{${h[1]}${h[2]}}` }
+  return { space, end: at + h[0].length }
+}
+
+/** Takes the spaces off both ends of a label, but not one written `\ `. */
+function trimLabel(raw: string): string {
+  const s = raw.replace(/^\s+/, '')
+  let end = s.length
+  while (end > 0 && /\s/.test(s[end - 1])) {
+    let backslashes = 0
+    for (let k = end - 2; k >= 0 && s[k] === '\\'; k--) backslashes++
+    if (backslashes % 2 === 1) break
+    end--
+  }
+  return s.slice(0, end)
+}
+
+/** The "}" closing the "{" at `open`, skipping escaped characters; -1 if none. */
+function closingBrace(raw: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < raw.length; i++) {
+    if (raw[i] === '\\') i++
+    else if (raw[i] === '{') depth++
+    else if (raw[i] === '}' && --depth === 0) return i
+  }
+  return -1
 }
 
 /** The index of the "}" closing the "{" at `open`, counting nested braces; -1 if none. */
@@ -160,7 +222,9 @@ function anchorName(raw: string | undefined): string | undefined {
  *  `script: 'math'` segment holding the raw (unmodified) TeX source between the
  *  delimiters. An unterminated `$`/`$$` is treated as literal plain text rather than
  *  erroring, so a stray dollar sign doesn't break parsing. */
-function parseLabelSegments(raw: string): LabelSegment[] {
+function parseLabelSegments(written: string, whole = true): LabelSegment[] {
+  // Spaces at a label's ends are not drawn (a group `{ NP }` reads "NP"); `\ ` is.
+  const raw = whole ? trimLabel(written) : written
   const segments: LabelSegment[] = []
   let plainStart = 0
   let i = 0
@@ -174,6 +238,17 @@ function parseLabelSegments(raw: string): LabelSegment[] {
   while (i < raw.length) {
     const ch = raw[i]
     if (ch === '\\') {
+      // `\rlap{…}` / `\llap{…}`: what is inside, math and all, sticks out to that side.
+      const lap = /^\\([rl])lap\s*\{/.exec(raw.slice(i, i + 12))
+      const close = lap ? closingBrace(raw, i + lap[0].length - 1) : -1
+      if (lap && close >= 0) {
+        flushPlain(i)
+        const side = lap[1] === 'r' ? 'right' : 'left'
+        segments.push(...parseLabelSegments(raw.slice(i + lap[0].length, close), false).map((seg) => ({ ...seg, lap: seg.lap ?? side })))
+        i = close + 1
+        plainStart = i
+        continue
+      }
       i += 2
       continue
     }

@@ -1,4 +1,4 @@
-import { defaultLayoutOptions, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { defaultLayoutOptions, labelSides, measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { ptToPx, type DomainSpec } from '../core/lineStyle'
 import { houseShape } from '../core/outline'
 import { nodeGeometry, resolvePos, triangleGeometry, type Adjustments, type Point } from './geometry'
@@ -20,9 +20,9 @@ function constituentPoints(top: LayoutNode, opts: LayoutOptions, adjustments: Ad
     const pos = resolvePos(n, adjustments, scaleX, scaleY)
     if (n.node.label.length > 0) {
       const g = nodeGeometry(pos.y, opts, true)
-      const width = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
+      const { left, right } = labelSides(n.node.label, opts)
       const bottom = Math.max(g.labelY + opts.fontSize * 0.25, pos.y + measureLabelHeight(n.node, opts))
-      box(pos.x - width / 2, pos.y + opts.fontSize * 0.1, pos.x + width / 2, bottom)
+      box(pos.x - left, pos.y + opts.fontSize * 0.1, pos.x + right, bottom)
     } else {
       points.push({ x: pos.x, y: pos.y - pad })
     }

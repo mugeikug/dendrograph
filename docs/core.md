@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.5.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.6.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -46,7 +46,7 @@ try {
 | 項目 | 意味 |
 |---|---|
 | `path` | 木の中での位置を表す ID（`0`、`0-1` など） |
-| `label` | ラベル。`{ text, script }` の配列。`script` は `normal` / `sub` / `sup` / `italic` / `bold` / `math`。下付き・上付きの一部が斜体・太字のときは、その断片に `style: 'italic'` / `'bold'` が付く（v0.4.0 から。`which_{[\it{q}]}` は「[」「q」（`style: 'italic'`）「]」の3つの `sub` になる） |
+| `label` | ラベル。`{ text, script }` の配列。`script` は `normal` / `sub` / `sup` / `italic` / `bold` / `math`。下付き・上付きの一部が斜体・太字のときは、その断片に `style: 'italic'` / `'bold'` が付く（v0.4.0 から。`which_{[\it{q}]}` は「[」「q」（`style: 'italic'`）「]」の3つの `sub` になる）。v0.6.0 から、空白の命令（`\quad` など）は `text` が空で `space` の付いた断片に、`\rlap{…}` / `\llap{…}` の中の断片には `lap: 'right'` / `'left'` が付く（下の「空白とはみ出し」）。ラベルの両端の空白は除かれ、続けて打った空白は1つになる |
 | `children` | 子の配列 |
 | `isTriangle` / `triangleYield` | 三角形で省略する節点か／三角形の下に書く文字列（`label` と同じ形） |
 | `roof` | 三角形の中に句を書いた節点（`[T'! will [VP read it] tomorrow]`。v0.4.0 から）。`isTriangle` は `false` で、三角形の下に並ぶ語と句が `children` になる。子への枝は描かず、代わりに `roofTriangle` の三角形を描く |
@@ -206,6 +206,29 @@ const layout = layoutTree(tree, options)
 - `options.font` は `labelFont(fontStyle)` の結果 `{ css, latin, eastAsia, color?, bundled? }` です。`css` は SVG の `font-family` に、`latin` / `eastAsia` は Word などに渡すフォント名に使えます。`color` は 6桁の16進数で、黒のときは付きません。数式にも同じ色を付けます（線には付けません）。
 - `\fontstyle` がなくても `font` は既定（Times New Roman と游明朝）の値で入ります。`DEFAULT_FONT_FAMILY` は同じ既定の CSS の値です。
 - アプリに同梱しているフォントは `BUNDLED_FONTS`（`{ family, dir, faces: [{ file, style, weight }], generic }` の配列）にあり、`bundledFont(名前)` で引けます。ファイルは `https://mugeikug.github.io/dendrograph/fonts/<dir>/<file>` に、ライセンス文書と一緒に置いてあります。インストールなしで使うには、`FontFace` で読み込み、読み込みが終わってから `layoutTree` で測り直してください（終わる前に測ると、代わりの書体の幅になります）。`options.font.bundled` があれば、同梱フォントの指定です。
+
+### 空白とはみ出し（`\quad`・`\rlap`。v0.6.0 から）
+
+ラベルの中の TeX の空白の命令と `\rlap{…}` / `\llap{…}` は、断片として読み取られます（記法は記法ガイドの「空白とはみ出し」）。
+
+- 空白: `{ text: '', script: 'normal', space }`。`space` は `{ em?, pt?, word?, tex }` で、幅は `spaceWidth(space, options)`（px）で分かります（`em` は文字の大きさに対する比、`pt` は pt、`word` はそのフォントの空白1つ。`\!` は負）。`tex` は書かれた命令です。空白の断片には何も描きません。
+- はみ出し: `\rlap{…}` の中の断片には `lap: 'right'`、`\llap{…}` の中には `lap: 'left'` が付きます。その断片は幅を取らず、書いた位置から右へ（`left` は左へ）はみ出します。`NP\rlap{-ga}` では「NP」が節点の `x` の中央に来て、枝はその真下から出ます。
+- `layoutTree` は、はみ出した部分も隣と重ならないように並べます。その節点の `width` は、広い側の2倍です（左右は同じではありません。範囲は `labelSides`）。
+
+`hasPlacedParts(label)` が `true` のラベル（空白かはみ出しがある）は、`<tspan>` を続けて並べる描き方ではなく、断片ごとに位置を決めて描いてください。位置は `placeSegments(label, options, drawn)` で得られます。
+
+```js
+const { lefts, widths, left, right } = placeSegments(label, options, !label.some((s) => s.script === 'math'))
+label.forEach((seg, i) => {
+  if (seg.space) return
+  // seg を x = 節点の x + lefts[i] に、text-anchor="start" で描く
+  // （下付き・上付きは、ベースラインをずらし、0.68 倍の大きさで）
+})
+```
+
+- `drawn` は、下付き・上付きを描く大きさ（0.68 倍）で測るかどうかです。数式のないラベルでは `true`、数式のあるラベルでは `false` にすると、Dendrograph 本体と同じ位置になります。
+- `left` / `right` は、ラベルが節点の `x` から左右にどれだけ広がるかです（px）。`labelSides(label, options)` も同じ値を返します（こちらは常に、下付き・上付きを全体の大きさで測った値）。
+- Forest の書き出しなどで命令を書き戻すときは、空白は `space.tex`、はみ出しは同じ `lap` が続く断片を `\rlap{…}` / `\llap{…}` で囲みます。
 
 ### 数式（`$...$`）
 

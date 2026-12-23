@@ -1,4 +1,4 @@
-import { defaultLayoutOptions, dropShift, measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { defaultLayoutOptions, dropShift, labelSides, measureLabelHeight, placeSegments, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
@@ -360,8 +360,8 @@ export function arrowAnchor(
         const t = triangleGeometry(d, pos.y, opts, scaleY)
         b = d.node.triangleYield ? t.yieldTextY : t.baseY
       }
-      const textWidth = d.node.isTriangle ? d.width : d.node.label.reduce((w, seg) => w + measureSegmentWidth(seg, opts), 0)
-      terminals.push({ left: l, right: r, textLeft: pos.x - textWidth / 2 - 2, textRight: pos.x + textWidth / 2 + 2, bottom: b })
+      const text = d.node.isTriangle ? { left: d.width / 2, right: d.width / 2 } : labelSides(d.node.label, opts)
+      terminals.push({ left: l, right: r, textLeft: pos.x - text.left - 2, textRight: pos.x + text.right + 2, bottom: b })
     }
     d.children.forEach(visit)
   }
@@ -395,20 +395,13 @@ export function arrowAnchor(
 }
 
 /** Where each segment of a line of text sits, as drawn: its left edge and width, from the
- *  text's own left edge. Sub- and superscripts are drawn smaller than they are measured
+ *  point the text is centered on (see `placeSegments`). Sub- and superscripts are drawn smaller than they are measured
  *  for layout, and a label without math is centered on what is drawn (see `LabelText`
  *  in TreeCanvas), so they are measured small here; a label with math is laid out with
  *  the layout's own widths. */
 export function segmentSpans(segments: LabelSegment[], opts: LayoutOptions): { left: number; width: number }[] {
-  const hasMath = segments.some((s) => s.script === 'math')
-  let left = 0
-  return segments.map((seg) => {
-    const small = !hasMath && (seg.script === 'sub' || seg.script === 'sup')
-    const width = small ? opts.measureText(seg.text, opts.fontSize * 0.68, opts.font?.css) : measureSegmentWidth(seg, opts)
-    const span = { left, width }
-    left += width
-    return span
-  })
+  const { lefts, widths } = placeSegments(segments, opts, !segments.some((s) => s.script === 'math'))
+  return lefts.map((left, i) => ({ left, width: widths[i] }))
 }
 
 /** Where a line attaches to a named part of a node's text (written which_{[q]} with `q after it): under the
@@ -432,10 +425,9 @@ export function fragmentAnchor(
   if (index < 0) return undefined
   const baseline = inLabel >= 0 ? nodeGeometry(pos.y, opts, true).labelY : triangleGeometry(n, pos.y, opts, scaleY).yieldTextY
   const spans = segmentSpans(segments, opts)
-  const total = spans.reduce((w, s) => w + s.width, 0)
   const seg = segments[index]
   const last = Math.min(index + (seg.anchorSpan ?? 1), segments.length) - 1
-  const x = pos.x - total / 2 + (spans[index].left + spans[last].left + spans[last].width) / 2
+  const x = pos.x + (spans[index].left + spans[last].left + spans[last].width) / 2
   const named = segments.slice(index, last + 1)
   let bottom = baseline + (named.some((s) => s.script === 'sub') ? opts.fontSize * 0.28 : 0)
   if (seg.script === 'math' && opts.measureMath && inLabel >= 0) bottom = Math.max(bottom, pos.y + measureLabelHeight(n.node, opts))
@@ -597,8 +589,8 @@ export function connectorObstacles(
     const g = nodeGeometry(pos.y, opts, hasLabel)
     const mathHeight = measureLabelHeight(n.node, opts)
     if (hasLabel) {
-      const labelWidth = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
-      const box = textBox(pos.x, labelWidth, g.labelY)
+      const { left, right } = labelSides(n.node.label, opts)
+      const box = textBox(pos.x + (right - left) / 2, left + right, g.labelY)
       if (mathHeight > 0) box.y2 = Math.max(box.y2, pos.y + mathHeight)
       boxes.push(box)
     }

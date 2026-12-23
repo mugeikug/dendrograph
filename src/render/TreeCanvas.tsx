@@ -1,7 +1,7 @@
 import { forwardRef, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { LabelSegment } from '../core/treeModel'
-import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
+import { hasPlacedParts, labelSides, measureLabelHeight, placeSegments, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToSvg } from '../core/mathRender'
 import { DEFAULT_FONT_FAMILY } from '../core/textWidth'
 import type { Connector } from '../core/movement'
@@ -88,7 +88,7 @@ function LabelText({
   const hasMath = segments.some((s) => s.script === 'math')
   const fontFamily = opts.font?.css ?? DEFAULT_FONT_FAMILY
   const fill = opts.font?.color ? `#${opts.font.color}` : undefined
-  if (!hasMath) {
+  if (!hasMath && !hasPlacedParts(segments)) {
     // Each tspan shifts the baseline with a relative `dy` that also undoes the previous
     // segment's shift (dy persists to following tspans). An absolute `y` per tspan must
     // NOT be used: SVG 1.1 makes every absolutely positioned tspan its own "text chunk",
@@ -119,16 +119,16 @@ function LabelText({
     )
   }
 
+  // Placed piece by piece: around math, spaces (`\quad`) and overhangs (`\rlap`). Without
+  // math, sub- and superscripts take the room they are drawn in, as in a `<tspan>` above.
   const topY = y - fontSize
-  const widths = segments.map((seg) => measureSegmentWidth(seg, opts))
-  const totalWidth = widths.reduce((a, b) => a + b, 0)
-  let cursorX = x - totalWidth / 2
+  const { lefts } = placeSegments(segments, opts, !hasMath)
 
   return (
     <g fill={fill} color={fill}>
       {segments.map((seg, i) => {
-        const segX = cursorX
-        cursorX += widths[i]
+        const segX = x + lefts[i]
+        if (seg.space) return null
         if (seg.script === 'math') {
           const math = renderMathToSvg(seg.text, seg.display ?? false, fontSize)
           // A short/inline formula (e.g. `$\mathit{v}$` mixed into an otherwise plain
@@ -235,8 +235,8 @@ function DraggableNode({
   const mathHeight = measureLabelHeight(n.node, opts)
   const hitTop = g.topY - 4
   const labelBottom = Math.max(g.labelY + 6, g.topY + mathHeight + 6)
-  const labelWidth = n.node.label.reduce((w, s) => w + measureSegmentWidth(s, opts), 0)
-  const hitWidth = Math.max((n.node.isTriangle ? labelWidth : n.width) + 16, 32)
+  const sides = labelSides(n.node.label, opts)
+  const hitWidth = Math.max((n.node.isTriangle ? 2 * Math.max(sides.left, sides.right) : n.width) + 16, 32)
 
   return (
     <g

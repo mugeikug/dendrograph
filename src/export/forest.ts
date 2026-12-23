@@ -16,6 +16,20 @@ function segmentsToLatex(segments: LabelSegment[] | undefined): string {
   let out = ''
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i]
+    if (seg.lap !== undefined) {
+      // As written: `\rlap{…}` / `\llap{…}` around the parts in it.
+      let end = i
+      while (end < segments.length && segments[end].lap === seg.lap) end++
+      const inner = segments.slice(i, end).map(({ lap: _, ...rest }) => rest)
+      out += `\\${seg.lap === 'right' ? 'r' : 'l'}lap{${segmentsToLatex(inner)}}`
+      i = end - 1
+      continue
+    }
+    if (seg.space) {
+      // `{}` ends a command name before the text after it (`\quad{}NP`).
+      out += /[A-Za-z]$/.test(seg.space.tex) ? `${seg.space.tex}{}` : seg.space.tex
+      continue
+    }
     // A math segment's `text` is already raw TeX math source (from Dendrograph's own
     // `$...$`/`$$...$$` notation) -- passed through completely unescaped, re-wrapped
     // in the same delimiters, so the user's own LaTeX compiler typesets it for real.
