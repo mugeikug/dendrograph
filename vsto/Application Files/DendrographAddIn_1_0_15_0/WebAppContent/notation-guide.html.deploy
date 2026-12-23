@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dendrograph 記法ガイド</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #f3f4ef;
+    --paper-raised: #ffffff;
+    --ink: #1c231f;
+    --ink-soft: #4b564f;
+    --ink-faint: #7c877f;
+    --pine: #2f5d46;
+    --pine-strong: #234a37;
+    --pine-soft: #e4ede7;
+    --amber: #92621f;
+    --amber-soft: #f5e8d3;
+    --amber-line: #dcb877;
+    --line: rgba(28, 35, 31, 0.14);
+    --shadow: 0 1px 2px rgba(28, 35, 31, 0.05), 0 8px 24px rgba(28, 35, 31, 0.06);
+    --radius: 14px;
+    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+    --serif: 'Fraunces', 'Yu Mincho', serif;
+    --sans: 'Work Sans', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #131a16;
+      --paper-raised: #1b2420;
+      --ink: #eceee8;
+      --ink-soft: #b7c0ba;
+      --ink-faint: #7f8b83;
+      --pine: #7fc29c;
+      --pine-strong: #9bd4b4;
+      --pine-soft: rgba(127, 194, 156, 0.13);
+      --amber: #e0b063;
+      --amber-soft: rgba(224, 176, 99, 0.13);
+      --amber-line: rgba(224, 176, 99, 0.4);
+      --line: rgba(236, 237, 231, 0.14);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #131a16;
+    --paper-raised: #1b2420;
+    --ink: #eceee8;
+    --ink-soft: #b7c0ba;
+    --ink-faint: #7f8b83;
+    --pine: #7fc29c;
+    --pine-strong: #9bd4b4;
+    --pine-soft: rgba(127, 194, 156, 0.13);
+    --amber: #e0b063;
+    --amber-soft: rgba(224, 176, 99, 0.13);
+    --amber-line: rgba(224, 176, 99, 0.4);
+    --line: rgba(236, 237, 231, 0.14);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .layout {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 56px 24px 120px;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 48px;
+    align-items: start;
+  }
+
+  @media (max-width: 780px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { display: none; }
+  }
+
+  /* ---------- header ---------- */
+
+  header.hero {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    margin-bottom: 20px;
+  }
+
+  .tree-mark { flex: none; width: 80px; height: 80px; }
+  .tree-mark text { font-family: var(--serif); fill: var(--ink); }
+  .tree-mark line { stroke: var(--ink-soft); stroke-width: 1.4; }
+
+  .hero-text .eyebrow {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pine);
+    margin: 0 0 6px;
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(28px, 4vw, 38px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+
+  .hero-text p { margin: 0; color: var(--ink-soft); max-width: 50ch; }
+
+  /* ---------- toc ---------- */
+
+  nav.toc {
+    position: sticky;
+    top: 40px;
+    font-size: 13.5px;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+
+  nav.toc .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 10px;
+  }
+
+  nav.toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  nav.toc a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    display: block;
+    border-left: 2px solid transparent;
+    padding-left: 10px;
+  }
+
+  nav.toc a:hover { color: var(--pine-strong); border-left-color: var(--pine); }
+  nav.toc a:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  /* ---------- main column ---------- */
+
+  main { min-width: 0; }
+
+  .lede {
+    margin: 0 0 40px;
+    color: var(--ink-soft);
+    font-size: 16.5px;
+    max-width: 64ch;
+  }
+
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  section.entry {
+    padding: 30px 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 24px;
+  }
+
+  section.entry:last-of-type { border-bottom: 1px solid var(--line); }
+
+  section.entry h2 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 21px;
+    margin: 0 0 4px;
+    color: var(--ink);
+  }
+
+  section.entry .desc {
+    color: var(--ink-soft);
+    font-size: 15px;
+    margin: 0 0 16px;
+    max-width: 62ch;
+  }
+
+  .example {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .example .code {
+    padding: 14px 18px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    color: var(--pine-strong);
+    background: var(--pine-soft);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* The tree as Dendrograph draws it (scripts/guide-figures.mjs). */
+  .example .figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 40px;
+    padding: 12px 18px 8px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .example .figure img { display: block; max-width: 100%; height: auto; }
+
+  .example .result {
+    padding: 12px 18px 16px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    border-top: 1px dashed var(--line);
+  }
+
+  .example .result .k { color: var(--ink-faint); font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; margin-right: 6px; }
+
+  code, .inline-code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--pine-soft);
+    color: var(--pine-strong);
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+  }
+
+  a { color: var(--pine-strong); }
+  a:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--amber-line);
+    background: var(--amber-soft);
+    border-radius: 10px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  .callout strong { color: var(--amber); }
+
+  .math-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 6px;
+  }
+
+  @media (max-width: 620px) { .math-split { grid-template-columns: 1fr; } }
+
+  .math-card {
+    padding: 16px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper-raised);
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  .math-card .who {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pine-strong);
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .math-card.plain .who { color: var(--ink-faint); }
+
+  footer {
+    grid-column: 1 / -1;
+    margin-top: 40px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-faint);
+  }
+
+  footer .wordmark { font-family: var(--serif); font-weight: 600; color: var(--ink-soft); }
+  .font-table th, .font-table td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .font-table th { background: #f6f6f6; font-weight: 600; }
+  .font-table td:first-child code { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <header class="hero">
+    <svg class="tree-mark" viewBox="0 0 88 88" aria-hidden="true">
+      <line x1="44" y1="18" x2="20" y2="46"></line>
+      <line x1="44" y1="18" x2="68" y2="46"></line>
+      <line x1="20" y1="52" x2="10" y2="72"></line>
+      <line x1="20" y1="52" x2="30" y2="72"></line>
+      <text x="44" y="14" font-size="13" text-anchor="middle">CP</text>
+      <text x="20" y="50" font-size="12" text-anchor="middle">DP</text>
+      <text x="68" y="50" font-size="12" text-anchor="middle">C'</text>
+      <text x="10" y="80" font-size="11" text-anchor="middle">D</text>
+      <text x="30" y="80" font-size="11" text-anchor="middle">NP</text>
+    </svg>
+    <div class="hero-text">
+      <p class="eyebrow">記法ガイド · <a href="notation-guide.en.html" lang="en">English</a></p>
+      <h1>ブラケット記法の書き方</h1>
+      <p>樹形図はすべて、角括弧を使ったテキスト入力から自動生成されます。ここでは、その書き方を一通り説明します。</p>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <p class="label">目次</p>
+    <ol>
+      <li><a href="#basic">基本の形</a></li>
+      <li><a href="#nolabel">ラベルの省略</a></li>
+      <li><a href="#multiword">複数語のラベル</a></li>
+      <li><a href="#triangle">三角ノード</a></li>
+      <li><a href="#script">上付き・下付き</a></li>
+      <li><a href="#style">イタリック・ボールド</a></li>
+      <li><a href="#arrow">移動の矢印</a></li>
+      <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
+      <li><a href="#anchor">語の一部を指す</a></li>
+      <li><a href="#path">枝に沿う線</a></li>
+      <li><a href="#domain">囲み・影</a></li>
+      <li><a href="#treesize">図の縦横の比率</a></li>
+      <li><a href="#branchstyle">枝の太さと線種</a></li>
+      <li><a href="#fontstyle">フォント・文字の大きさと色</a></li>
+      <li><a href="#escape">記号自体を書く</a></li>
+      <li><a href="#math">数式・素性構造</a></li>
+      <li><a href="#other">その他の操作</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <p class="lede">
+      基本は<strong>「角括弧の中に、ラベル、そして子ノード(さらに角括弧か、単語)を並べる」</strong>だけです。以下の項目は、必要になったときに1つずつ参照すれば十分です。最初から全部覚える必要はありません。
+    </p>
+
+    <section class="entry" id="basic">
+      <h2>基本の形</h2>
+      <p class="desc"><code>[ラベル 子1 子2 ...]</code> の繰り返しで木を組み立てます。子は、さらに角括弧で囲めば枝分かれし、そのまま単語を書けば葉(それ以上分岐しないノード)になります。スペースで区切られた単語は、それぞれ別の子として扱われます。</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>S の下に NP(the, dog の親)と VP(runs の親)が並ぶ木になります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="nolabel">
+      <h2>ラベルの省略</h2>
+      <p class="desc"><code>[</code> の直後にスペースを入れると、そのノードにはラベルを付けず、続く単語すべてを子として扱います。</p>
+      <div class="example">
+        <div class="code">[ a b]</div>
+        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>ラベルなしのノードの下に、a と b が並びます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="multiword">
+      <h2>複数語のラベル・空白を含む語</h2>
+      <p class="desc">スペースを含む1つのまとまりをラベルや葉として書きたい場合は、<code>{ }</code> で囲みます。囲まないと、スペースのところで別々の子に分かれてしまいます。</p>
+      <div class="example">
+        <div class="code">[NP {the very old man}]</div>
+        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>NP の下に、"the very old man" という1つの葉ができます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="triangle">
+      <h2>三角ノード(未展開の句)</h2>
+      <p class="desc">ラベルの直後に <code>!</code>(または <code>△</code> / <code>▲</code>)を付けると、内部構造を省略した三角形で描画されます。三角形の中身(yield)は、続けて書いた単語列がそのまま使われます。</p>
+      <div class="example">
+        <div class="code">[NP! the very old man]</div>
+        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>NP から三角形が下に伸び、その下に "the very old man" と表示されます。</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">三角形の中に <code>[...]</code> を書くと、三角形の下にその句が描かれます。三角形の下には、語と句が一列に並びます。句の中には、さらに三角形や <code>~名前</code> も書けます。三角形の中で文字としての <code>[</code> <code>]</code> を書きたいときは、<code>\[</code> <code>\]</code> と書きます(<code>_{[q]}</code> のように <code>{ }</code> の中ならそのままで構いません)。</p>
+      <div class="example">
+        <div class="code">[TP [DP she] [T'! will [VP read [DP which [! book]]] tomorrow]]</div>
+        <div class="figure"><img src="guide-figures/triangle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>T' の三角形の下に will・VP・tomorrow が並び、VP はふつうの枝で which book まで続きます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="script">
+      <h2>上付き・下付き文字</h2>
+      <p class="desc"><code>_{...}</code> で下付き、<code>^{...}</code> で上付きになります。1文字だけなら中括弧を省略して <code>_1</code> のようにも書けます。</p>
+      <div class="example">
+        <div class="code">[NP_{1} [D the] [N man]]      [what^*]</div>
+        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>NP<sub>1</sub>、what<sup>*</sup> のように表示されます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="style">
+      <h2>イタリック・ボールド</h2>
+      <p class="desc"><code>\it{...}</code> でイタリック体、<code>\bf{...}</code> でボールド体になります。<code>$</code>で囲む必要はなく、通常のラベルの中にそのまま書けます上付き・下付きの中でも使えます(例: <code>which_{[\it{q}]}</code> で which<sub>[<i>q</i>]</sub>)。。</p>
+      <div class="example">
+        <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
+        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span><i>John</i>、<b>loves</b> のように表示されます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="arrow">
+      <h2>移動の矢印</h2>
+      <p class="desc">ラベルの末尾に <code>~タグ</code> を付けると、同じタグを持つノードが木の中にちょうど2つあるとき、その間に自動で曲線矢印が引かれます(深い方から浅い方へ)。三角マーカーと組み合わせる場合は <code>ラベル!~タグ</code> の順に書きます。タグにスペースを含めたいときは <code>~{...}</code> のように中括弧で囲みます。同じタグを持つノードが3つ以上ある場合も、深い順に自動で連鎖して(継続循環移動のように)矢印を引きます。1か所にしかない名前は矢印を引かず、後で説明する <code>\linestyle[...]{名前}{名前}</code>・<code>\path</code>・<code>\domain</code> で指すための目印になります。</p>
+      <div class="example">
+        <div class="code">[CP [NP!~1 which girl] [C' does [IP John~2 [I' I [\it{v}P t~1 [\it{v}P t~2 [\it{v}' love [VP V t~1]]]]]]]]
+\linestyle[curve, arrow, none, 1pt, dashed]{2}
+\treesize[67%]</div>
+        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>which girl(タグ 1)は、VP 内の t から <i>v</i>P 指定部の t を経て移動するので、矢印が2本つながります。John(タグ 2)の矢印は、<code>\linestyle</code> で破線にしています(<a href="#linestyle">矢印・連結線のスタイル</a>を参照)。矢印はプレビュー上でドラッグして曲がり方を調整できます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="linestyle">
+      <h2>矢印・連結線のスタイル(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\linestyle[...]{名前}</code> と書くと、その名前の矢印・連結線の見た目を指定できます。名前を2つ書いて <code>\linestyle[...]{終点}{始点}</code> とすると、始点の名前の所から終点の名前の所へ線を新しく引きます。名前は、<code>[ ]</code> の中の <code>to</code>(終点の印)・<code>from</code>(始点の印)と同じく、終点を先に書きます(見た目がすべて既定でよければ <code>[...]</code> は省けます)。<code>[ ]</code> の中には、変えたい項目だけを <code>項目=値</code> の形でコンマで区切って書きます。書かない項目は既定(曲線・to側に矢印・実線・枝と同じ太さ・黒)のままです。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>shape=</code> 形状</strong>: <code>curve</code>(曲線の矢印) / <code>square</code>(Agreeなどを示す直角の「コ」の字型連結線)</li>
+        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わり(to)と始め(from)に付ける印。<code>arrow</code> / <code>none</code> / <code>circle</code>(丸) / <code>square</code>(四角)。移動の矢印では、浅い方が to、深い方が from です</li>
+        <li><strong><code>width=</code> 太さ</strong>: <code>0.5pt</code> のようにpt単位</li>
+        <li><strong><code>type=</code> 線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
+        <li><strong><code>color=</code> 色</strong>: <code>gray</code> や <code>lightblue</code> などの色の名前、<code>#3366cc</code> のようなRGB、<code>gray!30</code>(30%の濃さ)</li>
+        <li><strong><code>label=</code> ラベル</strong>: 線に添える文字。<code>label="A-movement"</code> のように <code>"</code> で囲みます(コンマや空白を含まなければ省けます)。下付きや <code>$...$</code> も使えます</li>
+        <li><strong><code>labelpos=</code> ラベルの位置</strong>: <code>above</code>(線の上。既定) / <code>below</code>(線の下) / <code>on</code>(線を途切れさせ、その間に置く)。ラベルは線の真ん中に付きます</li>
+        <li>項目名は、値を見れば分かるもの(<code>square</code>、<code>dashed</code>、<code>red</code>、<code>2pt</code> など)なら省けます。以前の <code>\linestyle[形状, to側, from側, 太さ, 線種]</code> の書き方も、そのまま使えます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[TP [T T~2] [vP [DP John~2] [v' v [VP loves Mary]]]]
+\linestyle[square, none, none, 1pt, solid]{2}</div>
+        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>TとDPの間に、矢印のない直角の連結線が引かれます。連結線の折れ曲がり位置はドラッグで調整できます。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[TP [DP~g she] [T' T~p [VP runs]]]
+\linestyle[to=arrow, color=red, label=Agree, labelpos=below]{g}{p}</div>
+        <div class="figure"><img src="guide-figures/linestyle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>T から DP へ赤い矢印が引かれ、その下に Agree と添えられます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="anchor">
+      <h2>語の一部を指す(上級者向け)</h2>
+      <p class="desc">語やラベルの一部を線の端にしたいときは、その部分を <code>_{...}</code>・<code>^{...}</code>・<code>\it{...}</code>・<code>{...}</code> などで囲み、閉じる <code>}</code> の直後に <code>`名前</code> を付けます(例: <code>which_{[q]}`q1</code>)。<code>$...$</code> の直後にも付けられます。この名前は <code>~名前</code> と同じように使え、<code>\linestyle[...]{終点}{始点}</code> で線を引けます。同じ名前を2か所に付けると、移動の矢印と同じく自動で線が引かれます。<code>~名前</code> も付けるときは、<code>which_{[q]}`q1~3</code> のように最後に書きます。</p>
+      <div class="example">
+        <div class="code">[CP [DP which_{[q]}`q1 book] [C' C_{[q]}`q2 [TP you [VP read t]]]]
+\linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q2}{q1}</div>
+        <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>2つの [q] の下から点線の「コ」の字型の線が引かれ、真ん中に = が入ります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="path">
+      <h2>枝に沿う線(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\path[...]{終点}{始点}</code> と書くと、始点の節点から終点の節点まで、枝に平行な線を引きます(Search の経路など)。名前は <code>\linestyle</code> と同じく終点が先です。一方がもう一方の下にある必要がありますが、間の節点は飛ばして書けます。線は、ラベルのある節点では枝と同じように途切れ、ラベルのない節点では角を作って曲がります。ある節点で終わる線と、同じ節点から始まる線は、自動でつながります。途中で線種を変えたいときは、区間ごとに書きます。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わりと始めの印(<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>。既定は <code>\linestyle</code> と同じく、終わりが arrow、始めが none)</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code></strong>: <code>\linestyle</code> と同じです。<code>type=</code> には <code>wavy</code>(波線)も使えます</li>
+        <li><strong><code>offset=</code> 枝からの距離</strong>: 既定は <code>4pt</code></li>
+        <li><strong><code>side=</code> 側</strong>: <code>above</code>(枝の上側。既定) / <code>below</code>(下側)。縦の枝では above が左、below が右です。<code>left</code> / <code>right</code> も使えます</li>
+        <li><strong><code>label=</code>・<code>labelpos=</code></strong>: <code>\linestyle</code> と同じです</li>
+        <li>項目名は <code>\linestyle</code> と同じく、値を見れば分かるものなら省けます。省いたときは上の順に当てはめるので、<code>\path[circle, 2pt]</code> は終わりに丸、太さ2ptです(pt の値は、1つ目が太さ、2つ目が距離)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
+\path[to=none, width=2pt, color=gray]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}</div>
+        <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>根から which と C へ、灰色の線が枝の上側を通ります。途中の節点から先は破線になり、矢印で終わります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="domain">
+      <h2>囲み・影(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。囲まれた構成素の隣の語や句は、図形に掛からないよう自動で離して配置します。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(家形。節点を頂点に、下の語までを囲む五角形) / <code>ellipse</code>(楕円)</li>
+        <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付き、そのときは塗りません</li>
+        <li><strong><code>padding=</code> 余白</strong>: 構成素との間。既定は <code>3pt</code></li>
+        <li><strong><code>fill=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)。枠線と一緒に塗りたいときにも書きます</li>
+        <li>項目名は、値を見れば分かるものなら省けます。名前を付けずに書いた色は枠線の色になるので、塗りの色は <code>fill=gray!30</code> のように名前を付けて書きます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP~d the dog] [VP~v chased [NP the cat]]]
+\domain[hull]{d}
+\domain[square, 1pt, dashed]{v}</div>
+        <div class="figure"><img src="guide-figures/domain-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>NP に灰色の影が付き、VP は破線の四角で囲まれます。</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">ここまでの指定を組み合わせると、次のような図も描けます。</p>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
+\path[to=none, width=2pt, color=gray, label=Search]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}
+\linestyle[width=2pt]{2}{6}
+\domain[hull]{6}</div>
+        <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>which book の移動と Search の経路を1つの図に描いています。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="treesize">
+      <h2>図の縦横の比率</h2>
+      <p class="desc">木の後ろに <code>\treesize[縦, 横]</code> と書くと、樹形図全体の縦横の比率を指定できます(100%が標準。文字の大きさは変わりません)。1つだけ書くと縦の指定になり、横だけ変えたいときは <code>\treesize[, 90%]</code> と書きます。「横 / 縦」欄より、この指定が優先されます。</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]
+\treesize[75%, 90%]</div>
+        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>縦が75%、横が90%になります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="branchstyle">
+      <h2>枝の太さと線種(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\branchstyle[太さ, 線種]</code> と書くと、すべての枝の見た目を指定できます。特定の節点の枝だけを変えるには、その節点を閉じる <code>]</code> の直後に <code>@名前</code> を付け、<code>\branchstyle[...]{名前}</code> で指します。太さと線種は片方だけでも構いません。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>太さ</strong>: <code>2pt</code> のようにpt単位。「枝の太さ」欄より優先されます</li>
+        <li><strong>線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code> / <code>none</code>(線を描かない)</li>
+        <li><strong><code>[ ]</code> が1つ</strong>: すべての枝に適用。例: <code>\branchstyle[2pt, dashed]{1}</code></li>
+        <li><strong><code>[ ]</code> が2つ以上</strong>: 左の枝から順に適用し(三つ以上に枝分かれする節点でも同じ)、空の <code>[]</code> は指定なし。<code>[ ]</code> が枝より少なければ残りの枝は既定のまま、多ければ余った分は使われません。左の枝だけなら <code>\branchstyle[2pt, dashed][]{1}</code>、右の枝だけなら <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
+        <li>三角ノードでは、1つ目の指定が三角形の線に適用されます</li>
+        <li><code>{名前}</code> のない全体の指定と重なったときは、<code>{名前}</code> 付きの指定が優先されます</li>
+      </ul>
+      <div class="example">
+        <div class="code">[CP [NP! which book] [VP buy t]]@1
+\branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>CPから下がる枝のうち、左が2ptの破線、右が1.5ptの点線になります。</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">枝を1段長く伸ばしたいときは、ラベルのない節点を間に挟み、その余分な枝を <code>none</code> で消します。前後の枝の太さと線種が同じなら、1本の真っ直ぐな線になります。</p>
+      <div class="example">
+        <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
+\branchstyle[none][dashed]{1}
+\branchstyle[][dashed]{2}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>CPから下の段のVPまで、1本の破線が伸びます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="fontstyle">
+      <h2>フォント・文字の大きさと色(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\fontstyle[フォント, 大きさ, 色]</code> と書くと、すべてのラベルの書体・大きさ・色をまとめて指定できます。順番は自由で、どれも省けます。論文を載せる雑誌の書体に図を合わせたいときなどに使います。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>フォント</strong>: <code>"STIX Two Text"</code> のように <code>" "</code> で囲んだフォント名、または <code>serif</code>(明朝系。既定)/ <code>sans</code>(ゴシック系)。2つ目のフォント名は和文用です(例: <code>\fontstyle["Charis SIL", "IPAex明朝"]</code>)。和文用だけを指定するときは <code>cjkface=sans</code> のように名前を付けます</li>
+        <li><strong>大きさ</strong>: <code>10pt</code> のようにpt単位。既定は12ptです。大きさを変えると、木全体が文字に合わせて拡大・縮小されます(枝の太さはそのまま)</li>
+        <li><strong>色</strong>: <code>gray</code>、<code>#333333</code> などの色。文字(数式を含む)だけに付き、線の色は変わりません</li>
+        <li>斜体・太字は、これまでどおり <code>\it{...}</code>・<code>\bf{...}</code> で指定します</li>
+      </ul>
+      <p class="desc">次のフォントはアプリに同梱されているので、インストールしなくても使えます。SVG・PNG で保存すると、使ったフォントが図に埋め込まれ、どこで開いても同じ見た目になります(そのぶんSVGのファイルは数百KB大きくなります)。</p>
+      <table style="border-collapse:collapse; font-size:13.5px; margin:0 0 16px;" class="font-table"><tr><th>フォント名</th><th>特徴</th><th>ライセンス</th><th>入手先(Word で使う場合)</th></tr><tr><td><code>"TeX Gyre Termes"</code></td><td>Times 系</td><td><a href="fonts/tex-gyre-termes/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"TeX Gyre Pagella"</code></td><td>Palatino 系</td><td><a href="fonts/tex-gyre-pagella/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"STIX Two Text"</code></td><td>Times 系</td><td><a href="fonts/stix-two-text/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/stipub/stixfonts" target="_blank" rel="noopener">github.com/stipub/stixfonts</a></td></tr><tr><td><code>"Charis SIL"</code></td><td>IPA 記号が充実</td><td><a href="fonts/charis-sil/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/charis/" target="_blank" rel="noopener">software.sil.org/charis</a></td></tr><tr><td><code>"Gentium Plus"</code></td><td>IPA 記号が充実</td><td><a href="fonts/gentium-plus/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/gentium/" target="_blank" rel="noopener">software.sil.org/gentium</a></td></tr><tr><td><code>"Libertinus Serif"</code></td><td>Linux Libertine 系</td><td><a href="fonts/libertinus-serif/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/alerque/libertinus" target="_blank" rel="noopener">github.com/alerque/libertinus</a></td></tr><tr><td><code>"Noto Sans"</code></td><td>ゴシック体</td><td><a href="fonts/noto-sans/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://fonts.google.com/noto/specimen/Noto+Sans" target="_blank" rel="noopener">fonts.google.com/noto/specimen/Noto+Sans</a></td></tr></table>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>上の表にないフォントは、このパソコンにインストールされているものが使えます。見つからないときは入力欄の下に知らせが出て、代わりの書体で表示されます</li>
+        <li>Wordに挿入・貼り付けするときはフォント名が渡されるだけなので、そのフォント(同梱のものも含む)がWordを使うパソコンにインストールされている必要があります。入っていないと、Wordが別の書体で代用し、文字の幅がずれます</li>
+        <li>Forest コードの書き出しには反映されません(書体はLaTeX側で決まるため)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP barks [PP_{loc} here]]]
+\fontstyle["STIX Two Text", 10pt, #333333]</div>
+        <div class="figure"><img src="guide-figures/fontstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>ラベルが10ptの STIX Two Text(濃い灰色)になり、木全体もそれに合わせて小さくなります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="escape">
+      <h2>記号自体を書きたいとき</h2>
+      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。<code>`</code> も特別なのは <code>}</code> や <code>$</code> の直後だけです。そこで文字として使いたいときは <code>\`</code> と書きます。角括弧や波括弧を文字として書きたいときは、<code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> と書きます(例: <code>which\[q\]</code> で「which[q]」)。<code>$...$</code> の中には当てはまりません。</p>
+    </section>
+
+    <section class="entry" id="math">
+      <h2>数式・素性構造(上級者向け)</h2>
+      <p class="desc">ラベルの一部を <code>$...$</code>(インライン)または <code>$$...$$</code>(ディスプレイ)で囲むと、その部分だけが数式として組版されます。Wordに挿入した際も、その場で編集できる本物のWord数式になります。</p>
+      <div class="math-split">
+        <div class="math-card">
+          <span class="who">(La)TeXが分かる方へ</span>
+          (La)TeXの数式環境相当の記法(に準じたもの)がそのまま使えます。英字は言語学の表記慣習に合わせて既定でイタリックになりません。素性構造なら <code>$\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$</code> のように書けます。
+        </div>
+        <div class="math-card plain">
+          <span class="who">知らない方へ</span>
+          この機能は使わなくても、上記の書き方だけで通常の樹形図は問題なく作れます。無理に使う必要はありません。
+        </div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S [$\text{NP}\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$ she] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/math-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>NP のラベルに、格(CASE)と人称(PERS)の素性行列が付きます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="other">
+      <h2>その他の操作</h2>
+      <p class="desc">記法以外の基本操作です。</p>
+      <ul style="margin:0; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>プレビュー上のノードはドラッグで位置を微調整できます(ダブルクリックでそのノードだけリセット)</li>
+        <li>「位置をすべてリセット」でまとめて元に戻せます</li>
+        <li>「横 / 縦」の%指定で、樹形図全体の縦横比だけを変えられます(文字の大きさは変わりません)</li>
+        <li>「枝の太さ」欄(pt単位)で、樹形図の枝全体の太さを変更できます</li>
+        <li>「Wordに挿入」で編集可能な図形として挿入、「forestコードをコピー」でLaTeX(forestパッケージ)コードを取得できます</li>
+        <li>画面右上の「English」で、表示を英語に切り替えられます(もう一度押すと日本語に戻ります)</li>
+      </ul>
+      <div class="callout">
+        <strong>入力にエラーが出たら:</strong> 角括弧の対応(<code>[</code> と <code>]</code> の数)と、<code>{ }</code> の対応が取れているか、まずは確認してみてください。
+      </div>
+    </section>
+
+    <footer>
+      <span class="wordmark">Dendrograph</span>
+      <span>導入方法は<a href="install-guide.html">導入ガイド</a>をご覧ください。</span>
+    </footer>
+  </main>
+
+</div>
+</body>
+</html>
