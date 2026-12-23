@@ -1,9 +1,19 @@
 import { tr } from '../i18n'
-export function serialize(svg: SVGSVGElement): string {
+import { embeddedFontRules } from '../render/fonts'
+
+/** The picture as an SVG file, with the bundled font its labels use written into it. */
+export async function serialize(svg: SVGSVGElement): Promise<string> {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   // Editing handles (arrow bend/end points) are for the editor only, not the picture.
   clone.querySelectorAll('.dg-handle').forEach((el) => el.remove())
+  clone.removeAttribute('data-dg-font')
+  const rules = await embeddedFontRules(svg)
+  if (rules) {
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = rules
+    clone.insertBefore(style, clone.firstChild)
+  }
   const xml = new XMLSerializer().serializeToString(clone)
   return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`
 }
@@ -17,15 +27,15 @@ function triggerDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
-export function downloadSvg(svg: SVGSVGElement, filename = 'dendrograph.svg') {
-  const blob = new Blob([serialize(svg)], { type: 'image/svg+xml' })
+export async function downloadSvg(svg: SVGSVGElement, filename = 'dendrograph.svg') {
+  const blob = new Blob([await serialize(svg)], { type: 'image/svg+xml' })
   triggerDownload(blob, filename)
 }
 
 export async function svgToPngBlob(svg: SVGSVGElement, scale = 2): Promise<Blob> {
   const width = Number(svg.getAttribute('width'))
   const height = Number(svg.getAttribute('height'))
-  const svgBlob = new Blob([serialize(svg)], { type: 'image/svg+xml' })
+  const svgBlob = new Blob([await serialize(svg)], { type: 'image/svg+xml' })
   const url = URL.createObjectURL(svgBlob)
 
   try {

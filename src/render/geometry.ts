@@ -404,7 +404,7 @@ export function segmentSpans(segments: LabelSegment[], opts: LayoutOptions): { l
   let left = 0
   return segments.map((seg) => {
     const small = !hasMath && (seg.script === 'sub' || seg.script === 'sup')
-    const width = small ? opts.measureText(seg.text, opts.fontSize * 0.68) : measureSegmentWidth(seg, opts)
+    const width = small ? opts.measureText(seg.text, opts.fontSize * 0.68, opts.font?.css) : measureSegmentWidth(seg, opts)
     const span = { left, width }
     left += width
     return span

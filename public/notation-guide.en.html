@@ -313,6 +313,9 @@
   }
 
   footer .wordmark { font-family: var(--serif); font-weight: 600; color: var(--ink-soft); }
+  .font-table th, .font-table td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .font-table th { background: #f6f6f6; font-weight: 600; }
+  .font-table td:first-child code { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -353,6 +356,7 @@
       <li><a href="#domain">Boxes and shading</a></li>
       <li><a href="#treesize">Proportions of the tree</a></li>
       <li><a href="#branchstyle">Branch width and line type (advanced)</a></li>
+      <li><a href="#fontstyle">Font, text size and color (advanced)</a></li>
       <li><a href="#escape">Writing the symbols themselves</a></li>
       <li><a href="#math">Formulas and feature structures (advanced)</a></li>
       <li><a href="#adjust">Adjusting the tree</a></li>
@@ -569,6 +573,30 @@
 \branchstyle[][dashed]{2}</div>
         <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>A single dashed line runs from CP to VP on the row below.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="fontstyle">
+      <h2>Font, text size and color (advanced)</h2>
+      <p class="desc">After the tree, write <code>\fontstyle[font, size, color]</code> to set the typeface, size and color of every label at once. The values can come in any order, and any of them can be left out. Use it, for example, to match a figure to the typeface of the journal it will appear in.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Font</strong>: a font name in <code>" "</code>, such as <code>"STIX Two Text"</code>, or <code>serif</code> (the default) / <code>sans</code>. A second font name is for Japanese and other CJK text (e.g. <code>\fontstyle["Charis SIL", "IPAexMincho"]</code>). To give only that one, name it, as in <code>cjkface=sans</code></li>
+        <li><strong>Size</strong>: in pt, such as <code>10pt</code>. The default is 12pt. The whole tree grows or shrinks with the text (the branches keep their width)</li>
+        <li><strong>Color</strong>: a color such as <code>gray</code> or <code>#333333</code>. It applies to the text only (math included), not to the lines</li>
+        <li>Italic and bold are given with <code>\it{...}</code> and <code>\bf{...}</code>, as before</li>
+      </ul>
+      <p class="desc">The following fonts come with the app, so they can be used without installing them. When you save an SVG or PNG, the font is embedded in the picture, so it looks the same wherever it is opened (an SVG grows by a few hundred KB for it).</p>
+      <table style="border-collapse:collapse; font-size:13.5px; margin:0 0 16px;" class="font-table"><tr><th>Font name</th><th>Style</th><th>License</th><th>Download (for Word)</th></tr><tr><td><code>"TeX Gyre Termes"</code></td><td>Times-like</td><td><a href="fonts/tex-gyre-termes/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"TeX Gyre Pagella"</code></td><td>Palatino-like</td><td><a href="fonts/tex-gyre-pagella/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"STIX Two Text"</code></td><td>Times-like</td><td><a href="fonts/stix-two-text/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/stipub/stixfonts" target="_blank" rel="noopener">github.com/stipub/stixfonts</a></td></tr><tr><td><code>"Charis SIL"</code></td><td>rich in IPA symbols</td><td><a href="fonts/charis-sil/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/charis/" target="_blank" rel="noopener">software.sil.org/charis</a></td></tr><tr><td><code>"Gentium Plus"</code></td><td>rich in IPA symbols</td><td><a href="fonts/gentium-plus/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/gentium/" target="_blank" rel="noopener">software.sil.org/gentium</a></td></tr><tr><td><code>"Libertinus Serif"</code></td><td>Linux Libertine-like</td><td><a href="fonts/libertinus-serif/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/alerque/libertinus" target="_blank" rel="noopener">github.com/alerque/libertinus</a></td></tr><tr><td><code>"Noto Sans"</code></td><td>sans-serif</td><td><a href="fonts/noto-sans/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://fonts.google.com/noto/specimen/Noto+Sans" target="_blank" rel="noopener">fonts.google.com/noto/specimen/Noto+Sans</a></td></tr></table>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>Any other font installed on this computer can be used too. If it is not found, a notice appears under the input box and another typeface is shown in its place</li>
+        <li>When the tree is inserted or pasted into Word, only the font's name goes with it: the font (a bundled one too) must be installed on the computer Word runs on. Otherwise Word shows another typeface, and the text widths no longer fit</li>
+        <li>The Forest code export leaves it out (the typeface is set on the LaTeX side)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP barks [PP_{loc} here]]]
+\fontstyle["STIX Two Text", 10pt, #333333]</div>
+        <div class="figure"><img src="guide-figures/fontstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The labels are set in 10pt STIX Two Text (dark gray), and the whole tree shrinks to match.</div>
       </div>
     </section>
 

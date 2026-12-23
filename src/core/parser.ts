@@ -6,6 +6,7 @@ import { pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directi
 import { namedPlaces } from './movement'
 
 import { ParseError } from './parseError'
+import type { FontStyle } from './fontStyle'
 
 export { ParseError }
 
@@ -884,11 +885,68 @@ function readBranchStyleAt(s: ParserState): BranchStyleDirective | null {
   return m[2] === undefined ? { specs } : { specs, tag: m[2].trim() }
 }
 
+// \fontstyle[face, cjkface, size, color]  e.g. \fontstyle["STIX Two Text", 10pt]  \fontstyle[sans, gray]
+// A font's name is written in "..."; `serif` and `sans` stand for the defaults.
+const FONTSTYLE_RE = /\\fontstyle(?![A-Za-z])\s*\[/y
+
+function faceSlot(key: string, ja: string, en: string): ArgSlot {
+  return {
+    key,
+    ja,
+    en,
+    read: (text) => {
+      const t = text.trim()
+      if (/^(serif|sans)$/i.test(t)) return t.toLowerCase()
+      if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return undefined
+      const name = unquote(t).trim()
+      return name.length > 0 ? name : undefined
+    },
+    accepts: '"STIX Two Text" のように " " で囲んだフォント名、または serif / sans',
+    acceptsEn: 'a font name in quotes, such as "STIX Two Text", or serif / sans',
+  }
+}
+
+// The Latin face first, then the Japanese one: two names written alone fill them in
+// that order.
+const FONTSTYLE_SLOTS: ArgSlot[] = [
+  faceSlot('face', 'フォント', 'font'),
+  faceSlot('cjkface', '和文フォント', 'CJK font'),
+  pointsSlot('size', '文字の大きさ', 'size'),
+  { ...colorSlot, ja: '文字の色', en: 'text color' },
+]
+
+function readFontStyleAt(s: ParserState): FontStyle | null {
+  FONTSTYLE_RE.lastIndex = s.pos
+  if (!FONTSTYLE_RE.exec(s.input)) return null
+  const position = s.pos
+  let quoted = false
+  let i = FONTSTYLE_RE.lastIndex
+  for (; i < s.input.length; i++) {
+    const ch = s.input[i]
+    if (ch === '\\') i++
+    else if (ch === '"') quoted = !quoted
+    else if (ch === ']' && !quoted) break
+  }
+  if (i >= s.input.length) {
+    throw new ParseError('\\fontstyle の "[" に対応する "]" がありません', 'The "[" of \\fontstyle has no matching "]"', position)
+  }
+  const values = readArgs(s.input.slice(FONTSTYLE_RE.lastIndex, i), FONTSTYLE_SLOTS, 'fontstyle', position)
+  s.pos = i + 1
+  const style: FontStyle = {}
+  if (values.has('face')) style.face = values.get('face') as string
+  if (values.has('cjkface')) style.cjkFace = values.get('cjkface') as string
+  if (values.has('size')) style.sizePt = values.get('size') as number
+  if (values.has('color')) style.color = values.get('color') as string
+  return style
+}
+
 /** Everything one notation text says. */
 export interface ParsedDocument {
   tree: TreeNode
   lineStyles: Map<string, LineStyleSpec>
   treeSize: TreeSize
+  /** The labels' typeface, size and color, from `\fontstyle` (see `applyFontStyle`). */
+  fontStyle: FontStyle
   /** Width given to all branches at once by an untagged, single-spec `\branchstyle`.
    *  Movement arrows follow it too, as they follow the app's branch-width field. */
   branchWidthPt?: number
@@ -905,6 +963,7 @@ export function parseDocument(input: string): ParsedDocument {
   const lineStyles = new Map<string, LineStyleSpec>()
   const branchStyles: BranchStyleDirective[] = []
   const treeSize: TreeSize = {}
+  const fontStyle: FontStyle = {}
   const named: NamedDirective[] = []
   for (;;) {
     skipWs(s)
@@ -918,6 +977,11 @@ export function parseDocument(input: string): ParsedDocument {
       Object.assign(treeSize, size)
       continue
     }
+    const font = readFontStyleAt(s)
+    if (font) {
+      Object.assign(fontStyle, font)
+      continue
+    }
     const branch = readBranchStyleAt(s)
     if (!branch) break
     branchStyles.push(branch)
@@ -929,7 +993,7 @@ export function parseDocument(input: string): ParsedDocument {
   applyBranchStyles(tree, branchStyles)
   resolveDirectives(tree, named, lineStyles)
   const uniform = branchStyles.filter((d) => d.tag === undefined && d.specs.length === 1 && d.specs[0].widthPt !== undefined)
-  return { tree, lineStyles, treeSize, branchWidthPt: uniform.at(-1)?.specs[0].widthPt }
+  return { tree, lineStyles, treeSize, fontStyle, branchWidthPt: uniform.at(-1)?.specs[0].widthPt }
 }
 
 export function parseTree(input: string): TreeNode {

@@ -37,9 +37,11 @@ for (const guide of GUIDES.slice(1)) {
 execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config', 'vite.guide.config.ts', '--logLevel', 'warn'], { stdio: 'inherit' })
 writeFileSync('dist-guide/examples.json', JSON.stringify(examples))
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2', '.otf': 'font/otf' }
 const server = createServer((req, res) => {
-  const path = join('dist-guide', decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html')
+  const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '')
+  // The bundled fonts, for figures drawn with \fontstyle.
+  const path = rel.startsWith('fonts/') ? join('public', rel) : join('dist-guide', rel || 'index.html')
   try {
     const body = readFileSync(path)
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' })

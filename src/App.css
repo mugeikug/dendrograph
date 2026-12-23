@@ -205,6 +205,15 @@ main {
   resize: vertical;
 }
 
+.notice {
+  color: #6b4e00;
+  background: #fff6db;
+  border: 1px solid #f0dd9c;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
 .error {
   color: #b3261e;
   background: #fdecea;

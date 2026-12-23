@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.4.3/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.5.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -63,6 +63,7 @@ try {
 | `treeSize` | `\treesize` の指定 `{ height?, width? }`。100% が `1`。書かれていない項目は無い |
 | `branchWidthPt` | 全部の枝に共通の太さの指定（pt）。無ければ `undefined` |
 | `lineStyles` | `\linestyle` の指定（`Map`）。`resolveLineStyle(tag, lineStyles, 枝の太さpt)` で読む |
+| `fontStyle` | `\fontstyle` の指定 `{ face?, cjkFace?, sizePt?, color? }`（v0.5.0 から）。書かれていない項目は無い。下の「フォント」の `applyFontStyle` で `layoutTree` のオプションにする |
 
 `\linestyle[...]{終点}{始点}`・`\path`・`\domain`（v0.4.0 から。2つの名前の順は v0.4.1 で終点・始点に変わりました）の指定は、`tree`（根）の `links` / `paths` / `domains` に入ります。描くときは下の `detectConnectors`・`pathLines`・`domainShapes` を使えば、これらを直接読む必要はありません。
 
@@ -94,7 +95,9 @@ v0.4.3 から、横の並べ方が変わりました。
 
 三角形の中に句を書いた節点（`roof`）では、子の語や句が次の行に並び、ラベルのない句と三角形だけは、その行より少し下（`y` がその分大きい）から始まります。下がる量（`o.fontSize × 0.6`）はその節点の `drop` に入っています（v0.4.2 から）。v0.4.2 からは、縦の比率（`\treesize`）を小さくしてもこの量を縮めず、三角形の底辺と句の間を空けたままにします。比率を掛けるときは、`y × 縦の比率` に `dropShift(節点, 縦の比率)` を足してください（`drop` の無い節点では 0）。その節点が三角形なら、底辺の位置はその分を引いた値です。その句の横に並ぶ語は、句の枝に重ならない位置に置きます（v0.4.2 では枝の広がる範囲の外。v0.4.3 からは、枝にかからなければその内側まで寄せます）。
 
-`measureText(text, fontSize)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。
+`measureText(text, fontSize, fontFamily?)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。v0.5.0 から、3つ目の引数に CSS の font-family の値（`\fontstyle` で決まる書体。下の「フォント」）が渡されます。`ctx.font = `${fontSize}px ${fontFamily ?? DEFAULT_FONT_FAMILY}`` のように使ってください。無視しても動きますが、`\fontstyle` のある図では幅が合わなくなります。
+
+v0.5.0 から、ラベルの左右に取る余白が `fontSize × 0.75` になりました（以前は 12px 固定。既定の 16px では同じ値です）。
 
 ### `branchLines(root, defaultWidthPt)`
 
@@ -187,6 +190,22 @@ for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options
 ### 下付き・上付き文字を SVG で描くとき
 
 `<tspan>` には `y` ではなく `dy`（直前からのずれ）を指定してください。`text-anchor="middle"` の中で `y` を指定すると、ブラウザが文字片ごとに中央揃えをし直し、位置が崩れます。断片に `style` があれば、`font-style="italic"` / `font-weight="bold"` を付けます。
+
+### フォント（`\fontstyle`。v0.5.0 から）
+
+`\fontstyle[フォント, 大きさ, 色]` は、すべてのラベルの書体・大きさ・色の指定です（記法は記法ガイドの「フォント・文字の大きさと色」）。`parseDocument` の `fontStyle` を `applyFontStyle(options, fontStyle)` に渡すと、`layoutTree` に渡すオプションになります。
+
+```js
+const { tree, fontStyle } = parseDocument(input)
+const options = applyFontStyle({ ...defaultLayoutOptions, measureText }, fontStyle)
+const layout = layoutTree(tree, options)
+// ラベルは options.fontSize（px）の options.font.css で、色 options.font.color（無ければ黒）で描く
+```
+
+- 大きさが 12pt 以外のときは、`fontSize` と一緒に `rowHeight`・`siblingGap`・`minNodeWidth`・`labelGap`・`triangleHeight` も同じ比率で変えます（木の形を保つため）。線の太さ（pt）は変えません。1pt = 4/3px です。
+- `options.font` は `labelFont(fontStyle)` の結果 `{ css, latin, eastAsia, color?, bundled? }` です。`css` は SVG の `font-family` に、`latin` / `eastAsia` は Word などに渡すフォント名に使えます。`color` は 6桁の16進数で、黒のときは付きません。数式にも同じ色を付けます（線には付けません）。
+- `\fontstyle` がなくても `font` は既定（Times New Roman と游明朝）の値で入ります。`DEFAULT_FONT_FAMILY` は同じ既定の CSS の値です。
+- アプリに同梱しているフォントは `BUNDLED_FONTS`（`{ family, dir, faces: [{ file, style, weight }], generic }` の配列）にあり、`bundledFont(名前)` で引けます。ファイルは `https://mugeikug.github.io/dendrograph/fonts/<dir>/<file>` に、ライセンス文書と一緒に置いてあります。インストールなしで使うには、`FontFace` で読み込み、読み込みが終わってから `layoutTree` で測り直してください（終わる前に測ると、代わりの書体の幅になります）。`options.font.bundled` があれば、同梱フォントの指定です。
 
 ### 数式（`$...$`）
 

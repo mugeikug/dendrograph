@@ -1,5 +1,10 @@
-/** Pluggable text-width measurement so the layout engine stays testable outside a browser. */
-export type MeasureText = (text: string, fontSize: number) => number
+/** Pluggable text-width measurement so the layout engine stays testable outside a browser.
+ *  `fontFamily` is a CSS font-family list (from `\fontstyle`); left out, the default
+ *  typeface. */
+export type MeasureText = (text: string, fontSize: number, fontFamily?: string) => number
+
+/** The labels' default typeface, as a CSS font-family list. */
+export const DEFAULT_FONT_FAMILY = '"Times New Roman", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", serif'
 
 /** Cheap character-count-based estimate; used as the default and in Node-based tests. */
 export const approximateMeasureText: MeasureText = (text, fontSize) => {
@@ -26,9 +31,9 @@ function getCanvasContext(): CanvasRenderingContext2D | null {
 
 /** Real glyph-metric measurement via an offscreen canvas; falls back to the estimate
  *  when no DOM is available (e.g. server-side / test environments). */
-export const canvasMeasureText: MeasureText = (text, fontSize) => {
+export const canvasMeasureText: MeasureText = (text, fontSize, fontFamily = DEFAULT_FONT_FAMILY) => {
   const ctx = getCanvasContext()
   if (!ctx) return approximateMeasureText(text, fontSize)
-  ctx.font = `${fontSize}px "Times New Roman", "Yu Mincho", serif`
+  ctx.font = `${fontSize}px ${fontFamily}`
   return ctx.measureText(text).width
 }

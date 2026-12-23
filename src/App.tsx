@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ParseError, parseDocument, type TreeSize } from './core/parser'
 import { defaultLayoutOptions, layoutTree } from './core/layout'
 import { canvasMeasureText } from './core/textWidth'
+import { applyFontStyle, type FontStyle } from './core/fontStyle'
+import { fontInstalled, loadBundledFont } from './render/fonts'
 import { renderMathToSvg } from './core/mathRender'
 import { createEntry, LibraryParseError, type TreeLibrary } from './core/library'
 import { detectConnectors } from './core/movement'
@@ -105,14 +107,17 @@ function App() {
     }
   }, [])
 
-  const { tree, layout, options, lineStyles, error, treeSize, codeBranchWidthPt } = useMemo(() => {
+  // Counts up when a bundled font has loaded, so that the labels are measured again in it.
+  const [fontEpoch, setFontEpoch] = useState(0)
+
+  const { tree, layout, options, lineStyles, error, treeSize, codeBranchWidthPt, fontStyle } = useMemo(() => {
     const baseOptions = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: activeEntry.branchWidthPt }
     try {
-      const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(activeEntry.input)
+      const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(activeEntry.input)
       // What the notation says wins over the fields below the input box.
       // The vertical scale decides how close things at different heights may come.
-      const options = { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y }
-      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt }
+      const options = applyFontStyle({ ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y }, fontStyle)
+      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt, fontStyle }
     } catch (e) {
       return {
         tree: null,
@@ -122,9 +127,32 @@ function App() {
         error: e,
         treeSize: {} as TreeSize,
         codeBranchWidthPt: undefined,
+        fontStyle: {} as FontStyle,
       }
     }
-  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y])
+    // fontEpoch: measured again once a bundled font is in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y, fontEpoch])
+
+  const bundledFamily = options.font?.bundled
+  const [fontLoadError, setFontLoadError] = useState<string | null>(null)
+  useEffect(() => {
+    setFontLoadError(null)
+    if (!bundledFamily) return
+    let alive = true
+    loadBundledFont(bundledFamily)
+      .then(() => alive && setFontEpoch((e) => e + 1))
+      .catch((e) => alive && setFontLoadError(`${bundledFamily.family}: ${String(e)}`))
+    return () => {
+      alive = false
+    }
+  }, [bundledFamily])
+
+  // Fonts named in \fontstyle that are neither bundled nor installed here.
+  const missingFonts = useMemo(
+    () => [fontStyle.face, fontStyle.cjkFace].filter((f): f is string => f !== undefined && f !== 'serif' && f !== 'sans' && !fontInstalled(f)),
+    [fontStyle.face, fontStyle.cjkFace],
+  )
 
   const aspectScale: AspectScale = {
     x: treeSize.width ?? activeEntry.aspectScale.x,
@@ -254,13 +282,13 @@ function App() {
     const svg = svgRef.current
     if (!svg) return
     if (!isTauri) {
-      if (kind === 'svg') downloadSvg(svg)
+      if (kind === 'svg') await downloadSvg(svg)
       else await downloadPng(svg)
       return
     }
     try {
       const data =
-        kind === 'svg' ? new TextEncoder().encode(serialize(svg)) : new Uint8Array(await (await svgToPngBlob(svg)).arrayBuffer())
+        kind === 'svg' ? new TextEncoder().encode(await serialize(svg)) : new Uint8Array(await (await svgToPngBlob(svg)).arrayBuffer())
       if (await saveImageFile(data, `${activeEntry.name || 'dendrograph'}.${kind}`, kind)) setCopyStatus(tr('画像を保存しました。', 'Image saved.'))
     } catch (e) {
       setCopyStatus(tr('保存に失敗しました: ', 'Could not save: ') + String(e))
@@ -528,6 +556,15 @@ function App() {
             spellCheck={false}
           />
           {errorMessage && <p className="error">{errorMessage}</p>}
+          {!errorMessage && missingFonts.length > 0 && (
+            <p className="notice">
+              {tr(
+                `フォント ${missingFonts.map((f) => `"${f}"`).join('、')} がこのパソコンに見つからないため、代わりの書体で表示しています。`,
+                `${missingFonts.map((f) => `"${f}"`).join(', ')} ${missingFonts.length > 1 ? 'are' : 'is'} not installed here: another typeface is shown in place.`,
+              )}
+            </p>
+          )}
+          {fontLoadError && <p className="error">{tr('同梱フォントを読み込めませんでした: ', 'Could not load the bundled font: ') + fontLoadError}</p>}
 
           <div id="aspect-toolbar">
             <label htmlFor="aspect-x">{tr('横', 'Width')}</label>

@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, measureSegmentWidth, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToSvg } from '../core/mathRender'
+import { DEFAULT_FONT_FAMILY } from '../core/textWidth'
 import type { Connector } from '../core/movement'
 import { branchStyleOf } from '../core/branchStyle'
 import { dashArray, ptToPx, resolveLineStyle, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
@@ -60,7 +61,6 @@ interface TreeCanvasProps {
   padding?: number
 }
 
-const FONT_FAMILY = '"Times New Roman", "Yu Mincho", serif'
 
 /** A label with no math segment renders exactly as before: one `<text>` with `<tspan>`
  *  children, centered via `textAnchor="middle"`. A label containing a math segment
@@ -86,6 +86,8 @@ function LabelText({
   opts: LayoutOptions
 }) {
   const hasMath = segments.some((s) => s.script === 'math')
+  const fontFamily = opts.font?.css ?? DEFAULT_FONT_FAMILY
+  const fill = opts.font?.color ? `#${opts.font.color}` : undefined
   if (!hasMath) {
     // Each tspan shifts the baseline with a relative `dy` that also undoes the previous
     // segment's shift (dy persists to following tspans). An absolute `y` per tspan must
@@ -95,7 +97,7 @@ function LabelText({
     // starting "[_{A} ..." piled its pieces on top of each other.
     let offset = 0
     return (
-      <text x={x} y={y} textAnchor="middle" fontSize={fontSize} fontFamily={FONT_FAMILY}>
+      <text x={x} y={y} textAnchor="middle" fontSize={fontSize} fontFamily={fontFamily} fill={fill}>
         {segments.map((seg, i) => {
           const isScript = seg.script === 'sub' || seg.script === 'sup'
           const target = seg.script === 'sub' ? fontSize * 0.28 : seg.script === 'sup' ? -fontSize * 0.32 : 0
@@ -123,7 +125,7 @@ function LabelText({
   let cursorX = x - totalWidth / 2
 
   return (
-    <g>
+    <g fill={fill} color={fill}>
       {segments.map((seg, i) => {
         const segX = cursorX
         cursorX += widths[i]
@@ -149,7 +151,7 @@ function LabelText({
               y={y}
               textAnchor="start"
               fontSize={fontSize}
-              fontFamily={FONT_FAMILY}
+              fontFamily={fontFamily}
               fontStyle={seg.script === 'italic' ? 'italic' : undefined}
               fontWeight={seg.script === 'bold' ? 'bold' : undefined}
             >
@@ -165,7 +167,7 @@ function LabelText({
             y={scriptY}
             textAnchor="start"
             fontSize={fontSize * 0.68}
-            fontFamily={FONT_FAMILY}
+            fontFamily={fontFamily}
             fontStyle={seg.style === 'italic' ? 'italic' : undefined}
             fontWeight={seg.style === 'bold' ? 'bold' : undefined}
           >
@@ -677,6 +679,7 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
       viewBox={`0 0 ${width} ${height}`}
       xmlns="http://www.w3.org/2000/svg"
       style={{ background: 'white' }}
+      data-dg-font={options.font?.bundled?.family}
     >
       <MarkerDefs
         markers={[

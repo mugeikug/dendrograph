@@ -3,6 +3,7 @@ import { ptToPx, type DomainSpec } from './lineStyle'
 import { houseShape, Outline, separation, type Point } from './outline'
 import { isTerminal, plainText, type LabelSegment, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
+import type { LabelFont } from './fontStyle'
 
 /** Size of a rendered `$...$` / `$$...$$` math segment. Pluggable, like `MeasureText`, so
  *  that this module never pulls in MathJax: the app passes `renderMathToSvg` from
@@ -32,6 +33,9 @@ export interface LayoutOptions {
   /** The vertical scale the tree is drawn at (\treesize), which decides how close
    *  things at different heights may come. Omit for 1. */
   scaleY?: number
+  /** The labels' typeface (\fontstyle, see `applyFontStyle`); omit for the default,
+   *  Times New Roman with Yu Mincho. */
+  font?: LabelFont
 }
 
 export const defaultLayoutOptions: LayoutOptions = {
@@ -78,7 +82,7 @@ function hasMathSegment(segments: LabelSegment[] | undefined): boolean {
  *  keeping centering consistent with the horizontal space actually reserved. */
 export function measureSegmentWidth(seg: LabelSegment, opts: LayoutOptions): number {
   if (seg.script === 'math' && opts.measureMath) return opts.measureMath(seg.text, seg.display ?? false, opts.fontSize).widthPx
-  return opts.measureText(seg.text, opts.fontSize)
+  return opts.measureText(seg.text, opts.fontSize, opts.font?.css)
 }
 
 /** A label containing a `$...$` segment can't be measured as one flattened string (the
@@ -90,18 +94,22 @@ function measureSegmentsWidth(segments: LabelSegment[], opts: LayoutOptions): nu
   return segments.reduce((sum, seg) => sum + measureSegmentWidth(seg, opts), 0)
 }
 
+/** Room kept on both sides of a label, together: 12px at the default 16px, and in step
+ *  with the text at other sizes (\fontstyle). */
+const labelMargin = (opts: LayoutOptions) => opts.fontSize * 0.75
+
 function measureLabelWidth(node: TreeNode, opts: LayoutOptions): number {
   // An unlabeled node is just a junction point -- it shouldn't reserve label-sized
   // room; its footprint is whatever its children actually need.
   if (node.label.length === 0) return 0
-  const width = hasMathSegment(node.label) ? measureSegmentsWidth(node.label, opts) : opts.measureText(plainText(node.label), opts.fontSize)
-  return Math.max(opts.minNodeWidth, width + 12)
+  const width = hasMathSegment(node.label) ? measureSegmentsWidth(node.label, opts) : opts.measureText(plainText(node.label), opts.fontSize, opts.font?.css)
+  return Math.max(opts.minNodeWidth, width + labelMargin(opts))
 }
 
 function measureYieldWidth(node: TreeNode, opts: LayoutOptions): number {
   const segments = node.triangleYield ?? []
-  const width = hasMathSegment(segments) ? measureSegmentsWidth(segments, opts) : opts.measureText(plainText(segments), opts.fontSize)
-  return Math.max(opts.minNodeWidth, width + 12)
+  const width = hasMathSegment(segments) ? measureSegmentsWidth(segments, opts) : opts.measureText(plainText(segments), opts.fontSize, opts.font?.css)
+  return Math.max(opts.minNodeWidth, width + labelMargin(opts))
 }
 
 /** How much taller than one normal text line this node's own label is, in px (0 for an

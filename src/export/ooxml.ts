@@ -1,6 +1,7 @@
 import type { LabelSegment } from '../core/treeModel'
 import { measureLabelHeight, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
+import type { LabelFont } from '../core/fontStyle'
 import type { Connector } from '../core/movement'
 import { branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { dashPattern, ptToPx, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
@@ -45,9 +46,18 @@ function escapeXml(s: string): string {
     .replace(/'/g, '&apos;')
 }
 
-function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string {
+/** A run's font, in WordprocessingML: Times New Roman unless \fontstyle names others. */
+function runFonts(font: LabelFont | undefined): string {
+  if (!font) return '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+  const latin = escapeXml(font.latin)
+  return `<w:rFonts w:ascii="${latin}" w:hAnsi="${latin}" w:cs="${latin}" w:eastAsia="${escapeXml(font.eastAsia)}"/>`
+}
+
+function runsFromSegments(segments: LabelSegment[], fontSizePx: number, font?: LabelFont): string {
   const baseHalfPt = Math.round(fontSizePx * 0.75 * 2)
-  const fonts = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+  const fonts = runFonts(font)
+  // w:color comes after w:b / w:i and before w:sz in w:rPr.
+  const color = font?.color ? `<w:color w:val="${font.color.toUpperCase()}"/>` : ''
   return segments
     .map((seg) => {
       // A native Word equation object -- not a text run at all. Verified against real
@@ -60,13 +70,13 @@ function runsFromSegments(segments: LabelSegment[], fontSizePx: number): string 
         const style = seg.style === 'italic' ? '<w:i/>' : seg.style === 'bold' ? '<w:b/>' : ''
         // Word draws a run marked as a sub/superscript smaller by itself, so it gets
         // the full size here: a smaller size on top of that made it far too small.
-        rPr = `<w:rPr>${fonts}${style}<w:sz w:val="${baseHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
+        rPr = `<w:rPr>${fonts}${style}${color}<w:sz w:val="${baseHalfPt}"/><w:vertAlign w:val="${seg.script === 'sub' ? 'subscript' : 'superscript'}"/></w:rPr>`
       } else if (seg.script === 'italic') {
-        rPr = `<w:rPr>${fonts}<w:i/><w:sz w:val="${baseHalfPt}"/></w:rPr>`
+        rPr = `<w:rPr>${fonts}<w:i/>${color}<w:sz w:val="${baseHalfPt}"/></w:rPr>`
       } else if (seg.script === 'bold') {
-        rPr = `<w:rPr>${fonts}<w:b/><w:sz w:val="${baseHalfPt}"/></w:rPr>`
+        rPr = `<w:rPr>${fonts}<w:b/>${color}<w:sz w:val="${baseHalfPt}"/></w:rPr>`
       } else {
-        rPr = `<w:rPr>${fonts}<w:sz w:val="${baseHalfPt}"/></w:rPr>`
+        rPr = `<w:rPr>${fonts}${color}<w:sz w:val="${baseHalfPt}"/></w:rPr>`
       }
       return `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(seg.text)}</w:t></w:r>`
     })
@@ -297,7 +307,7 @@ function textBoxShape(id: number, name: string, segments: LabelSegment[], xEmu: 
   </wps:spPr>
   <wps:txbx>
     <w:txbxContent>
-      <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runsFromSegments(segments, opts.fontSize)}</w:p>
+      <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runsFromSegments(segments, opts.fontSize, opts.font)}</w:p>
     </w:txbxContent>
   </wps:txbx>
   <wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t">

@@ -9,14 +9,18 @@ import { parseDocument } from '../../src/core/parser'
 import { renderMathToSvg } from '../../src/core/mathRender'
 import { canvasMeasureText } from '../../src/core/textWidth'
 import { TreeCanvas } from '../../src/render/TreeCanvas'
+import { applyFontStyle } from '../../src/core/fontStyle'
+import { embeddedFontRules, loadBundledFont } from '../../src/render/fonts'
 
 const noop = () => {}
 // `handles: true` keeps the drag handles, to see a figure as the editor shows it.
 const examples: { name: string; code: string; handles?: boolean }[] = await (await fetch('examples.json')).json()
 const out: Record<string, string> = {}
 for (const { name, code, handles } of examples) {
-  const { tree, lineStyles, treeSize, branchWidthPt } = parseDocument(code)
-  const options = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1 }
+  const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(code)
+  const options = applyFontStyle({ ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1 }, fontStyle)
+  // Measured in the bundled font only once it is in.
+  if (options.font?.bundled) await loadBundledFont(options.font.bundled)
   const layout = layoutTree(tree, options)
   const host = document.createElement('div')
   document.body.append(host)
@@ -40,9 +44,19 @@ for (const { name, code, handles } of examples) {
       />,
     ),
   )
-  const svg = host.querySelector('svg')!.cloneNode(true) as SVGSVGElement
+  const live = host.querySelector('svg')!
+  const svg = live.cloneNode(true) as SVGSVGElement
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   svg.removeAttribute('style')
+  svg.removeAttribute('data-dg-font')
+  // The guide shows each figure as an <img>, which can use no font the page has: the
+  // bundled font goes into the SVG, as when the app saves it.
+  const rules = await embeddedFontRules(live)
+  if (rules) {
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = rules
+    svg.prepend(style)
+  }
   if (!handles) svg.querySelectorAll('.dg-handle').forEach((el) => el.remove())
   // As when the pointer is over every line.
   else svg.querySelectorAll('.dg-handle [opacity="0"]').forEach((el) => el.setAttribute('opacity', '1'))

@@ -3,6 +3,7 @@ import { commandPoints } from '../render/pathGeometry'
 import type { LabelSegment } from '../core/treeModel'
 import type { LayoutOptions } from '../core/layout'
 import { renderMathToOmml } from '../core/mathRender'
+import type { LabelFont } from '../core/fontStyle'
 import { spPrBody, type ShapeSpec, type TreeShapes } from './ooxml'
 
 /** Builds the "Art::GVML ClipFormat" clipboard payload: the zip package Office itself
@@ -24,11 +25,18 @@ function escapeXml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-const FONTS = '<a:latin typeface="Times New Roman"/><a:ea typeface="Times New Roman"/><a:cs typeface="Times New Roman"/>'
+/** A run's font (and color, which goes before it in a:rPr): Times New Roman unless
+ *  \fontstyle names others. */
+function runFont(font: LabelFont | undefined): string {
+  if (!font) return '<a:latin typeface="Times New Roman"/><a:ea typeface="Times New Roman"/><a:cs typeface="Times New Roman"/>'
+  const fill = font.color ? `<a:solidFill><a:srgbClr val="${font.color.toUpperCase()}"/></a:solidFill>` : ''
+  const latin = escapeXml(font.latin)
+  return `${fill}<a:latin typeface="${latin}"/><a:ea typeface="${escapeXml(font.eastAsia)}"/><a:cs typeface="${latin}"/>`
+}
 
 /** DrawingML text runs for a label. Sizes are in hundredths of a point; sub/superscript
  *  use the same `baseline` offsets Word itself writes for them (-25000 / 30000). */
-function drawingRuns(segments: LabelSegment[], fontSizePx: number): string {
+function drawingRuns(segments: LabelSegment[], fontSizePx: number, font?: LabelFont): string {
   const basePt = Math.round(fontSizePx * 0.75 * 2) / 2
   const sz = (pt: number) => Math.round(pt * 100)
   return segments
@@ -47,7 +55,7 @@ function drawingRuns(segments: LabelSegment[], fontSizePx: number): string {
       else if (seg.script === 'sup') attrs += ' baseline="30000"'
       if (seg.script === 'italic' || seg.style === 'italic') attrs += ' i="1"'
       else if (seg.script === 'bold' || seg.style === 'bold') attrs += ' b="1"'
-      return `<a:r><a:rPr ${attrs}>${FONTS}</a:rPr><a:t>${escapeXml(seg.text)}</a:t></a:r>`
+      return `<a:r><a:rPr ${attrs}>${runFont(font)}</a:rPr><a:t>${escapeXml(seg.text)}</a:t></a:r>`
     })
     .join('')
 }
@@ -67,7 +75,7 @@ function toDrawingMl(s: ShapeSpec, opts: LayoutOptions): string {
     case 'area':
       return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr>${emptyTxSp()}</a:sp>`
     case 'text':
-      return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr txBox="1"/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr><a:txSp><a:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"><a:buNone/></a:pPr>${drawingRuns(s.segments, opts.fontSize)}<a:endParaRPr lang="en-US" sz="${Math.round(opts.fontSize * 0.75 * 100)}"/></a:p></a:txBody><a:useSpRect/></a:txSp></a:sp>`
+      return `<a:sp><a:nvSpPr>${cNvPr}<a:cNvSpPr txBox="1"/></a:nvSpPr><a:spPr>${spPrBody(s)}</a:spPr><a:txSp><a:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"><a:buNone/></a:pPr>${drawingRuns(s.segments, opts.fontSize, opts.font)}<a:endParaRPr lang="en-US" sz="${Math.round(opts.fontSize * 0.75 * 100)}"/></a:p></a:txBody><a:useSpRect/></a:txSp></a:sp>`
   }
 }
 
