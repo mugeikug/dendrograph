@@ -313,6 +313,9 @@
   }
 
   footer .wordmark { font-family: var(--serif); font-weight: 600; color: var(--ink-soft); }
+  .font-table th, .font-table td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .font-table th { background: #f6f6f6; font-weight: 600; }
+  .font-table td:first-child code { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -353,6 +356,7 @@
       <li><a href="#domain">囲み・影</a></li>
       <li><a href="#treesize">図の縦横の比率</a></li>
       <li><a href="#branchstyle">枝の太さと線種</a></li>
+      <li><a href="#fontstyle">フォント・文字の大きさと色</a></li>
       <li><a href="#escape">記号自体を書く</a></li>
       <li><a href="#math">数式・素性構造</a></li>
       <li><a href="#other">その他の操作</a></li>
@@ -568,6 +572,30 @@
 \branchstyle[][dashed]{2}</div>
         <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>CPから下の段のVPまで、1本の破線が伸びます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="fontstyle">
+      <h2>フォント・文字の大きさと色(上級者向け)</h2>
+      <p class="desc">木の後ろに <code>\fontstyle[フォント, 大きさ, 色]</code> と書くと、すべてのラベルの書体・大きさ・色をまとめて指定できます。順番は自由で、どれも省けます。論文を載せる雑誌の書体に図を合わせたいときなどに使います。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>フォント</strong>: <code>"STIX Two Text"</code> のように <code>" "</code> で囲んだフォント名、または <code>serif</code>(明朝系。既定)/ <code>sans</code>(ゴシック系)。2つ目のフォント名は和文用です(例: <code>\fontstyle["Charis SIL", "IPAex明朝"]</code>)。和文用だけを指定するときは <code>cjkface=sans</code> のように名前を付けます</li>
+        <li><strong>大きさ</strong>: <code>10pt</code> のようにpt単位。既定は12ptです。大きさを変えると、木全体が文字に合わせて拡大・縮小されます(枝の太さはそのまま)</li>
+        <li><strong>色</strong>: <code>gray</code>、<code>#333333</code> などの色。文字(数式を含む)だけに付き、線の色は変わりません</li>
+        <li>斜体・太字は、これまでどおり <code>\it{...}</code>・<code>\bf{...}</code> で指定します</li>
+      </ul>
+      <p class="desc">次のフォントはアプリに同梱されているので、インストールしなくても使えます。SVG・PNG で保存すると、使ったフォントが図に埋め込まれ、どこで開いても同じ見た目になります(そのぶんSVGのファイルは数百KB大きくなります)。</p>
+      <table style="border-collapse:collapse; font-size:13.5px; margin:0 0 16px;" class="font-table"><tr><th>フォント名</th><th>特徴</th><th>ライセンス</th><th>入手先(Word で使う場合)</th></tr><tr><td><code>"TeX Gyre Termes"</code></td><td>Times 系</td><td><a href="fonts/tex-gyre-termes/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"TeX Gyre Pagella"</code></td><td>Palatino 系</td><td><a href="fonts/tex-gyre-pagella/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"STIX Two Text"</code></td><td>Times 系</td><td><a href="fonts/stix-two-text/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/stipub/stixfonts" target="_blank" rel="noopener">github.com/stipub/stixfonts</a></td></tr><tr><td><code>"Charis SIL"</code></td><td>IPA 記号が充実</td><td><a href="fonts/charis-sil/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/charis/" target="_blank" rel="noopener">software.sil.org/charis</a></td></tr><tr><td><code>"Gentium Plus"</code></td><td>IPA 記号が充実</td><td><a href="fonts/gentium-plus/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/gentium/" target="_blank" rel="noopener">software.sil.org/gentium</a></td></tr><tr><td><code>"Libertinus Serif"</code></td><td>Linux Libertine 系</td><td><a href="fonts/libertinus-serif/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/alerque/libertinus" target="_blank" rel="noopener">github.com/alerque/libertinus</a></td></tr><tr><td><code>"Noto Sans"</code></td><td>ゴシック体</td><td><a href="fonts/noto-sans/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://fonts.google.com/noto/specimen/Noto+Sans" target="_blank" rel="noopener">fonts.google.com/noto/specimen/Noto+Sans</a></td></tr></table>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>上の表にないフォントは、このパソコンにインストールされているものが使えます。見つからないときは入力欄の下に知らせが出て、代わりの書体で表示されます</li>
+        <li>Wordに挿入・貼り付けするときはフォント名が渡されるだけなので、そのフォント(同梱のものも含む)がWordを使うパソコンにインストールされている必要があります。入っていないと、Wordが別の書体で代用し、文字の幅がずれます</li>
+        <li>Forest コードの書き出しには反映されません(書体はLaTeX側で決まるため)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP barks [PP_{loc} here]]]
+\fontstyle["STIX Two Text", 10pt, #333333]</div>
+        <div class="figure"><img src="guide-figures/fontstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>ラベルが10ptの STIX Two Text(濃い灰色)になり、木全体もそれに合わせて小さくなります。</div>
       </div>
     </section>
 
