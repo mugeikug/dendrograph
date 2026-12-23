@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dendrograph Notation Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #f3f4ef;
+    --paper-raised: #ffffff;
+    --ink: #1c231f;
+    --ink-soft: #4b564f;
+    --ink-faint: #7c877f;
+    --pine: #2f5d46;
+    --pine-strong: #234a37;
+    --pine-soft: #e4ede7;
+    --amber: #92621f;
+    --amber-soft: #f5e8d3;
+    --amber-line: #dcb877;
+    --line: rgba(28, 35, 31, 0.14);
+    --shadow: 0 1px 2px rgba(28, 35, 31, 0.05), 0 8px 24px rgba(28, 35, 31, 0.06);
+    --radius: 14px;
+    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+    --serif: 'Fraunces', 'Yu Mincho', serif;
+    --sans: 'Work Sans', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #131a16;
+      --paper-raised: #1b2420;
+      --ink: #eceee8;
+      --ink-soft: #b7c0ba;
+      --ink-faint: #7f8b83;
+      --pine: #7fc29c;
+      --pine-strong: #9bd4b4;
+      --pine-soft: rgba(127, 194, 156, 0.13);
+      --amber: #e0b063;
+      --amber-soft: rgba(224, 176, 99, 0.13);
+      --amber-line: rgba(224, 176, 99, 0.4);
+      --line: rgba(236, 237, 231, 0.14);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #131a16;
+    --paper-raised: #1b2420;
+    --ink: #eceee8;
+    --ink-soft: #b7c0ba;
+    --ink-faint: #7f8b83;
+    --pine: #7fc29c;
+    --pine-strong: #9bd4b4;
+    --pine-soft: rgba(127, 194, 156, 0.13);
+    --amber: #e0b063;
+    --amber-soft: rgba(224, 176, 99, 0.13);
+    --amber-line: rgba(224, 176, 99, 0.4);
+    --line: rgba(236, 237, 231, 0.14);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .layout {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 56px 24px 120px;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 48px;
+    align-items: start;
+  }
+
+  @media (max-width: 780px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { display: none; }
+  }
+
+  /* ---------- header ---------- */
+
+  header.hero {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    margin-bottom: 20px;
+  }
+
+  .tree-mark { flex: none; width: 80px; height: 80px; }
+  .tree-mark text { font-family: var(--serif); fill: var(--ink); }
+  .tree-mark line { stroke: var(--ink-soft); stroke-width: 1.4; }
+
+  .hero-text .eyebrow {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pine);
+    margin: 0 0 6px;
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(28px, 4vw, 38px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+
+  .hero-text p { margin: 0; color: var(--ink-soft); max-width: 50ch; }
+
+  /* ---------- toc ---------- */
+
+  nav.toc {
+    position: sticky;
+    top: 40px;
+    font-size: 13.5px;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+
+  nav.toc .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 10px;
+  }
+
+  nav.toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  nav.toc a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    display: block;
+    border-left: 2px solid transparent;
+    padding-left: 10px;
+  }
+
+  nav.toc a:hover { color: var(--pine-strong); border-left-color: var(--pine); }
+  nav.toc a:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  /* ---------- main column ---------- */
+
+  main { min-width: 0; }
+
+  .lede {
+    margin: 0 0 40px;
+    color: var(--ink-soft);
+    font-size: 16.5px;
+    max-width: 64ch;
+  }
+
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  section.entry {
+    padding: 30px 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 24px;
+  }
+
+  section.entry:last-of-type { border-bottom: 1px solid var(--line); }
+
+  section.entry h2 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 21px;
+    margin: 0 0 4px;
+    color: var(--ink);
+  }
+
+  section.entry .desc {
+    color: var(--ink-soft);
+    font-size: 15px;
+    margin: 0 0 16px;
+    max-width: 62ch;
+  }
+
+  .example {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .example .code {
+    padding: 14px 18px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    color: var(--pine-strong);
+    background: var(--pine-soft);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* The tree as Dendrograph draws it (scripts/guide-figures.mjs). */
+  .example .figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 40px;
+    padding: 12px 18px 8px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .example .figure img { display: block; max-width: 100%; height: auto; }
+
+  .example .result {
+    padding: 12px 18px 16px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    border-top: 1px dashed var(--line);
+  }
+
+  .example .result .k { color: var(--ink-faint); font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; margin-right: 6px; }
+
+  code, .inline-code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--pine-soft);
+    color: var(--pine-strong);
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+  }
+
+  a { color: var(--pine-strong); }
+  a:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--amber-line);
+    background: var(--amber-soft);
+    border-radius: 10px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  .callout strong { color: var(--amber); }
+
+  .math-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 6px;
+  }
+
+  @media (max-width: 620px) { .math-split { grid-template-columns: 1fr; } }
+
+  .math-card {
+    padding: 16px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper-raised);
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  .math-card .who {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pine-strong);
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .math-card.plain .who { color: var(--ink-faint); }
+
+  footer {
+    grid-column: 1 / -1;
+    margin-top: 40px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-faint);
+  }
+
+  footer .wordmark { font-family: var(--serif); font-weight: 600; color: var(--ink-soft); }
+  .font-table th, .font-table td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .font-table th { background: #f6f6f6; font-weight: 600; }
+  .font-table td:first-child code { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <header class="hero">
+    <svg class="tree-mark" viewBox="0 0 88 88" aria-hidden="true">
+      <line x1="44" y1="18" x2="20" y2="46"></line>
+      <line x1="44" y1="18" x2="68" y2="46"></line>
+      <line x1="20" y1="52" x2="10" y2="72"></line>
+      <line x1="20" y1="52" x2="30" y2="72"></line>
+      <text x="44" y="14" font-size="13" text-anchor="middle">CP</text>
+      <text x="20" y="50" font-size="12" text-anchor="middle">DP</text>
+      <text x="68" y="50" font-size="12" text-anchor="middle">C'</text>
+      <text x="10" y="80" font-size="11" text-anchor="middle">D</text>
+      <text x="30" y="80" font-size="11" text-anchor="middle">NP</text>
+    </svg>
+    <div class="hero-text">
+      <p class="eyebrow">Notation guide · <a href="notation-guide.html" lang="ja">日本語</a></p>
+      <h1>How to write bracket notation</h1>
+      <p>Every tree is generated automatically from text in square brackets. This guide explains how to write it.</p>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <p class="label">Contents</p>
+    <ol>
+      <li><a href="#basic">The basics</a></li>
+      <li><a href="#nolabel">Omitting the label</a></li>
+      <li><a href="#multiword">Labels and words containing spaces</a></li>
+      <li><a href="#triangle">Triangles (unexpanded phrases)</a></li>
+      <li><a href="#script">Superscripts and subscripts</a></li>
+      <li><a href="#style">Italic and bold</a></li>
+      <li><a href="#spacing">Spaces and overhangs</a></li>
+      <li><a href="#arrow">Movement arrows</a></li>
+      <li><a href="#linestyle">Arrow and connector styles (advanced)</a></li>
+      <li><a href="#anchor">Pointing at part of a word</a></li>
+      <li><a href="#path">Lines along the branches</a></li>
+      <li><a href="#domain">Boxes and shading</a></li>
+      <li><a href="#treesize">Proportions of the tree</a></li>
+      <li><a href="#branchstyle">Branch width and line type (advanced)</a></li>
+      <li><a href="#fontstyle">Font, text size and color (advanced)</a></li>
+      <li><a href="#escape">Writing the symbols themselves</a></li>
+      <li><a href="#math">Formulas and feature structures (advanced)</a></li>
+      <li><a href="#adjust">Adjusting the tree</a></li>
+      <li><a href="#buttons">Buttons</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <p class="lede">
+      The basic idea is simply to <strong>put a label inside square brackets, followed by its children (more brackets, or words)</strong>. There is no need to learn everything at once; look up the sections below as you need them.
+    </p>
+
+    <section class="entry" id="basic">
+      <h2>The basics</h2>
+      <p class="desc">Build a tree by nesting <code>[label child1 child2 ...]</code>. A child in square brackets branches further; a plain word becomes a leaf (a node with nothing below it). Words separated by spaces are treated as separate children.</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/basic-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>S dominates NP (the parent of “the” and “dog”) and VP (the parent of “runs”).</div>
+      </div>
+    </section>
+
+    <section class="entry" id="nolabel">
+      <h2>Omitting the label</h2>
+      <p class="desc">If you put a space right after <code>[</code>, the node has no label and everything that follows is treated as its children.</p>
+      <div class="example">
+        <div class="code">[ a b]</div>
+        <div class="figure"><img src="guide-figures/nolabel-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>A node with no label, with a and b below it.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="multiword">
+      <h2>Labels and words containing spaces</h2>
+      <p class="desc">To write something containing spaces as a single label or leaf, enclose it in <code>{ }</code>. Otherwise it is split into separate children at each space.</p>
+      <div class="example">
+        <div class="code">[NP {the very old man}]</div>
+        <div class="figure"><img src="guide-figures/multiword-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>A single leaf, “the very old man”, below NP.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="triangle">
+      <h2>Triangles (unexpanded phrases)</h2>
+      <p class="desc">Put <code>!</code> right after a label to draw a triangle in place of the internal structure. (<code>△</code> and <code>▲</code> work too.) The words that follow are used as they are for the text under the triangle.</p>
+      <div class="example">
+        <div class="code">[NP! the very old man]</div>
+        <div class="figure"><img src="guide-figures/triangle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>A triangle below NP, with “the very old man” under it.</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">Write <code>[...]</code> inside a triangle to draw that phrase under it: the words and phrases stand in a row under the triangle, and a phrase can hold further triangles and <code>~name</code>. To write <code>[</code> or <code>]</code> as a character in a triangle, use <code>\[</code> and <code>\]</code> (inside <code>{ }</code>, as in <code>_{[q]}</code>, they can be written as they are).</p>
+      <div class="example">
+        <div class="code">[TP [DP she] [T'! will [VP read [DP which [! book]]] tomorrow]]</div>
+        <div class="figure"><img src="guide-figures/triangle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>will, the VP and tomorrow stand in a row under the triangle of T'; the VP goes on with ordinary branches down to which book.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="script">
+      <h2>Superscripts and subscripts</h2>
+      <p class="desc">Write <code>_{...}</code> for a subscript and <code>^{...}</code> for a superscript. For a single character you can leave out the braces, as in <code>_1</code>.</p>
+      <div class="example">
+        <div class="code">[NP_{1} [D the] [N man]]      [what^*]</div>
+        <div class="figure"><img src="guide-figures/script-1.svg" alt="" loading="lazy"><img src="guide-figures/script-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>Displayed as NP<sub>1</sub> and what<sup>*</sup>.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="style">
+      <h2>Italic and bold</h2>
+      <p class="desc">Write <code>\it{...}</code> for italic and <code>\bf{...}</code> for bold. No <code>$</code> is needed; just write them inside an ordinary label. They also work inside a superscript or subscript: <code>which_{[\it{q}]}</code> gives which<sub>[<i>q</i>]</sub>.</p>
+      <div class="example">
+        <div class="code">[NP \it{John}]      [VP \bf{loves}]</div>
+        <div class="figure"><img src="guide-figures/style-1.svg" alt="" loading="lazy"><img src="guide-figures/style-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>Displayed as <i>John</i> and <b>loves</b>.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="spacing">
+      <h2>Spaces and overhangs (fine positioning)</h2>
+      <p class="desc">Inside a label you can use TeX's spacing commands. A label is centered as a whole, spaces included, so a space before a label moves its text right by half the space. Spaces typed as they are inside <code>{ }</code> are dropped at both ends, and several in a row count as one (as they are shown on screen).</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Spaces</strong>: <code>\,</code> (1/6 em), <code>\:</code> (2/9 em), <code>\;</code> (5/18 em), <code>\quad</code> (1 em), <code>\qquad</code> (2 em), <code>\ </code> (one word space), <code>\hspace{0.5em}</code> or <code>\hspace{2pt}</code> (a width of your own, in em, pt, mm, cm or in). <code>\!</code> takes 1/6 em away instead</li>
+        <li><strong>Overhangs</strong>: what is inside <code>\rlap{...}</code> takes no width and sticks out to the right. With <code>NP\rlap{-ga}</code>, the branches come out right under NP, and "-ga" hangs to its right. <code>\llap{...}</code> sticks out to the left. The part sticking out is still kept clear of the words and phrases beside it</li>
+        <li>The Forest code export passes the commands on to LaTeX as written</li>
+        <li>In Word, a space becomes a space character of that width. Word cannot put a letter left of the one before it, though, so an <code>\rlap</code> or <code>\llap</code> in the middle of a label comes out side by side with what follows instead of over it, and <code>\!</code> takes away no more than the width of the letter before it. An <code>\llap</code> at the start of a label and an <code>\rlap</code> at its end come out as on screen</li>
+      </ul>
+      <div class="example">
+        <div class="code">[NP [RC pro_{i} [VP [NP\rlap{-を} [NP\rlap{-の} 愛しい_{A} 二人_{N}] 子_{N}] 待っていた_{V}]] 部屋_{N}]</div>
+        <div class="figure"><img src="guide-figures/spacing-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A Japanese example: the branches come out right under "NP", and the case particles "-を" (-o) and "-の" (-no) hang to the right of NP.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="arrow">
+      <h2>Movement arrows</h2>
+      <p class="desc">Add <code>~tag</code> to the end of a label. When exactly two nodes in the tree share a tag, a curved arrow is drawn between them, from the deeper node to the shallower one. To combine a tag with a triangle, write <code>label!~tag</code>, in that order. If the tag contains spaces, use braces: <code>~{...}</code>. When three or more nodes share a tag, the arrows are chained in order of depth, as in successive-cyclic movement.A name used in one place only draws no arrow: it marks the node for <code>\linestyle[...]{name}{name}</code>, <code>\path</code> and <code>\domain</code>, described below.</p>
+      <div class="example">
+        <div class="code">[CP [NP!~1 which girl] [C' does [IP John~2 [I' I [\it{v}P t~1 [\it{v}P t~2 [\it{v}' love [VP V t~1]]]]]]]]
+\linestyle[curve, arrow, none, 1pt, dashed]{2}
+\treesize[67%]</div>
+        <div class="figure"><img src="guide-figures/arrow-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>“which girl” (tag 1) moves from the t in VP through the t in the specifier of <i>v</i>P, so two arrows are chained. John’s arrow (tag 2) is dashed by <code>\linestyle</code> (see <a href="#linestyle">Arrow and connector styles</a>). You can drag an arrow in the preview to change its curve.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="linestyle">
+      <h2>Arrow and connector styles (advanced)</h2>
+      <p class="desc">After the tree, write <code>\linestyle[...]{name}</code> to set the look of the arrow or connector for that name. With two names, <code>\linestyle[...]{to}{from}</code> draws a new line from the place named <em>from</em> to the one named <em>to</em>. The end comes first, as <code>to</code> (the end marker) comes before <code>from</code> (the start marker) inside <code>[ ]</code> (leave out <code>[...]</code> if the default look will do). Inside <code>[ ]</code>, write only what you want to change, as <code>setting=value</code>, separated by commas. Anything not given keeps the default: a curve, an arrowhead at the to end, a solid black line as wide as the branches.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>shape=</code></strong>: <code>curve</code> (curved arrow) / <code>square</code> (right-angled, bracket-shaped connector, e.g. for Agree)</li>
+        <li><strong><code>to=</code> / <code>from=</code></strong>: the marker at the end (to) and at the start (from) of the line: <code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>. For a movement arrow, the shallower node is the to end and the deeper one the from end</li>
+        <li><strong><code>width=</code></strong>: in points, as in <code>0.5pt</code></li>
+        <li><strong><code>type=</code></strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
+        <li><strong><code>color=</code></strong>: a color name such as <code>gray</code> or <code>lightblue</code>, an RGB value such as <code>#3366cc</code>, or a tint such as <code>gray!30</code> (30% strength)</li>
+        <li><strong><code>label=</code></strong>: text written on the line, in quotes as in <code>label="A-movement"</code> (the quotes can be left out if it has no commas or spaces). Subscripts and <code>$...$</code> work too</li>
+        <li><strong><code>labelpos=</code></strong>: <code>above</code> the line (the default), <code>below</code> it, or <code>on</code> it, with the line cut there. The label goes at the middle of the line</li>
+        <li>The setting name can be left out where the value tells which it is (<code>square</code>, <code>dashed</code>, <code>red</code>, <code>2pt</code>, …). The earlier form <code>\linestyle[shape, to-marker, from-marker, width, line]</code> still works as before</li>
+      </ul>
+      <div class="example">
+        <div class="code">[TP [T T~2] [vP [DP John~2] [v' v [VP loves Mary]]]]
+\linestyle[square, none, none, 1pt, solid]{2}</div>
+        <div class="figure"><img src="guide-figures/linestyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>A right-angled connector without arrowheads is drawn between T and DP. You can drag the connector to move its bend.</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[TP [DP~g she] [T' T~p [VP runs]]]
+\linestyle[to=arrow, color=red, label=Agree, labelpos=below]{g}{p}</div>
+        <div class="figure"><img src="guide-figures/linestyle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A red arrow goes from T to DP, with Agree written below it.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="anchor">
+      <h2>Pointing at part of a word (advanced)</h2>
+      <p class="desc">To start or end a line at part of a word or label, wrap that part in <code>_{...}</code>, <code>^{...}</code>, <code>\it{...}</code>, <code>{...}</code> or the like, and put <code>`name</code> right after the closing <code>}</code>, as in <code>which_{[q]}`q1</code>. It can also follow a <code>$...$</code>. Such a name works like <code>~name</code>: <code>\linestyle[...]{to}{from}</code> draws a line between two of them, and two places with the same name are joined automatically, as movement arrows are. If the word also has a <code>~name</code>, write that last: <code>which_{[q]}`q1~3</code>.</p>
+      <div class="example">
+        <div class="code">[CP [DP which_{[q]}`q1 book] [C' C_{[q]}`q2 [TP you [VP read t]]]]
+\linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q2}{q1}</div>
+        <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A dotted, bracket-shaped line runs from under one [q] to under the other, with = in the middle.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="path">
+      <h2>Lines along the branches (advanced)</h2>
+      <p class="desc">After the tree, write <code>\path[...]{to}{from}</code> to draw a line parallel to the branches from the node <em>from</em> to the node <em>to</em>, such as the route of a search. As with <code>\linestyle</code>, the end comes first. One of the two must be below the other, but the nodes in between need not be named. Like the branches, the line breaks off at a node with a label; at a node without one it turns a corner. A line ending at a node joins up with one starting there, so to change the line type part way, write each stretch on its own.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>to=</code> / <code>from=</code></strong>: the markers at the end and the start (<code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>; as for <code>\linestyle</code>, an arrow at the end and none at the start by default)</li>
+        <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: as for <code>\linestyle</code>. <code>type=</code> also takes <code>wavy</code></li>
+        <li><strong><code>offset=</code></strong>: distance from the branches, <code>4pt</code> by default</li>
+        <li><strong><code>side=</code></strong>: <code>above</code> the branches (the default) or <code>below</code> them. On an upright branch, above is left and below is right. <code>left</code> / <code>right</code> work too</li>
+        <li><strong><code>label=</code>, <code>labelpos=</code></strong>: as for <code>\linestyle</code></li>
+        <li>As with <code>\linestyle</code>, the setting name can be left out where the value tells which it is. Values without names fill the settings in the order above, so <code>\path[circle, 2pt]</code> puts a dot at the end and makes the line 2pt wide (of two lengths in pt, the first is the width and the second the distance)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP …]]]
+\path[to=none, width=2pt, color=gray]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}</div>
+        <div class="figure"><img src="guide-figures/path-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>Gray lines run above the branches from the root to which and to C. From the node in between they turn dashed and end in an arrowhead.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="domain">
+      <h2>Boxes and shading (advanced)</h2>
+      <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading. Words and phrases beside the enclosed constituent are moved apart so that the shape does not cover them.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (a house shape: a pentagon with its peak at the node, enclosing everything down to its words) or <code>ellipse</code></li>
+        <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: the outline’s width, line type and color. Giving any of them draws an outline, and then the shape is not filled</li>
+        <li><strong><code>padding=</code></strong>: room left around the constituent, <code>3pt</code> by default</li>
+        <li><strong><code>fill=</code></strong>: the fill, a color or <code>none</code>; give it also to fill a shape that has an outline</li>
+        <li>The setting name can be left out where the value tells which it is. A color without a name is the outline’s, so give the fill with its name, as in <code>fill=gray!30</code></li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP~d the dog] [VP~v chased [NP the cat]]]
+\domain[hull]{d}
+\domain[square, 1pt, dashed]{v}</div>
+        <div class="figure"><img src="guide-figures/domain-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The NP gets a gray shading, and the VP a dashed box.</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">Together, these settings can draw a figure such as this:</p>
+      <div class="example">
+        <div class="code">[~1 [~2 which~3 [! book]] [~4 C~5 [TP … [VP read [~6 which [! book]]] …]]]
+\path[to=none, width=2pt, color=gray, label=Search]{2}{1}
+\path[width=2pt, type=dashed, color=gray]{3}{2}
+\path[to=none, width=2pt, color=gray]{4}{1}
+\path[width=2pt, type=dashed, color=gray]{5}{4}
+\linestyle[width=2pt]{2}{6}
+\domain[hull]{6}</div>
+        <div class="figure"><img src="guide-figures/domain-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The movement of which book and the route of the search in one figure.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="treesize">
+      <h2>Proportions of the tree</h2>
+      <p class="desc">After the tree, write <code>\treesize[height, width]</code> to set the proportions of the whole tree. (100% is normal; the text size does not change.) A single value sets the height; to change only the width, write <code>\treesize[, 90%]</code>. This takes priority over the Width and Height fields.</p>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP runs]]
+\treesize[75%, 90%]</div>
+        <div class="figure"><img src="guide-figures/treesize-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The tree is drawn at 75% of its height and 90% of its width.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="branchstyle">
+      <h2>Branch width and line type (advanced)</h2>
+      <p class="desc">After the tree, write <code>\branchstyle[width, line]</code> to set the look of all the branches. To change the branches of one node only, put <code>@name</code> right after the <code>]</code> that closes it, and refer to it with <code>\branchstyle[...]{name}</code>. You can give the width or the line type alone.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Width</strong>: in points, as in <code>2pt</code>. This takes priority over the Branch width field</li>
+        <li><strong>Line</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code> / <code>none</code> (not drawn)</li>
+        <li><strong>One <code>[ ]</code></strong>: applies to all the branches, as in <code>\branchstyle[2pt, dashed]{1}</code></li>
+        <li><strong>Two or more <code>[ ]</code></strong>: apply to the branches from left to right, also where a node has three or more; an empty <code>[]</code> changes nothing. With fewer <code>[ ]</code> than branches, the rest keep their default; spare ones are not used. For the left branch only, write <code>\branchstyle[2pt, dashed][]{1}</code>; for the right one only, <code>\branchstyle[][1.5pt, dotted]{1}</code></li>
+        <li>For a triangle, the first <code>[ ]</code> sets the lines of the triangle</li>
+        <li>Settings with a <code>{name}</code> take priority over those for the whole tree</li>
+      </ul>
+      <div class="example">
+        <div class="code">[CP [NP! which book] [VP buy t]]@1
+\branchstyle[2pt, dashed][1.5pt, dotted]{1}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>Of the branches below CP, the left one is dashed and 2pt wide, and the right one dotted and 1.5pt wide.</div>
+      </div>
+      <p class="desc" style="margin-top:20px;">To make a branch one row longer, put a node without a label in between and hide its spare branch with <code>none</code>. If the two parts have the same width and line type, they are drawn as one straight line.</p>
+      <div class="example">
+        <div class="code">[CP {which book} [ {} [VP buy t]]@1]@2
+\branchstyle[none][dashed]{1}
+\branchstyle[][dashed]{2}</div>
+        <div class="figure"><img src="guide-figures/branchstyle-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A single dashed line runs from CP to VP on the row below.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="fontstyle">
+      <h2>Font, text size and color (advanced)</h2>
+      <p class="desc">After the tree, write <code>\fontstyle[font, size, color]</code> to set the typeface, size and color of every label at once. The values can come in any order, and any of them can be left out. Use it, for example, to match a figure to the typeface of the journal it will appear in.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li><strong>Font</strong>: a font name in <code>" "</code>, such as <code>"STIX Two Text"</code>, or <code>serif</code> (the default) / <code>sans</code>. A second font name is for Japanese and other CJK text (e.g. <code>\fontstyle["Charis SIL", "IPAexMincho"]</code>). To give only that one, name it, as in <code>cjkface=sans</code></li>
+        <li><strong>Size</strong>: in pt, such as <code>10pt</code>. The default is 12pt. The whole tree grows or shrinks with the text (the branches keep their width)</li>
+        <li><strong>Color</strong>: a color such as <code>gray</code> or <code>#333333</code>. It applies to the text only (math included), not to the lines</li>
+        <li>Italic and bold are given with <code>\it{...}</code> and <code>\bf{...}</code>, as before</li>
+      </ul>
+      <p class="desc">The following fonts come with the app, so they can be used without installing them. When you save an SVG or PNG, the font is embedded in the picture, so it looks the same wherever it is opened (an SVG grows by a few hundred KB for it).</p>
+      <table style="border-collapse:collapse; font-size:13.5px; margin:0 0 16px;" class="font-table"><tr><th>Font name</th><th>Style</th><th>License</th><th>Download (for Word)</th></tr><tr><td><code>"TeX Gyre Termes"</code></td><td>Times-like</td><td><a href="fonts/tex-gyre-termes/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"TeX Gyre Pagella"</code></td><td>Palatino-like</td><td><a href="fonts/tex-gyre-pagella/GUST-FONT-LICENSE.txt" target="_blank" rel="noopener">GUST Font License</a></td><td><a href="https://www.gust.org.pl/projects/e-foundry/tex-gyre" target="_blank" rel="noopener">www.gust.org.pl/projects/e-foundry/tex-gyre</a></td></tr><tr><td><code>"STIX Two Text"</code></td><td>Times-like</td><td><a href="fonts/stix-two-text/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/stipub/stixfonts" target="_blank" rel="noopener">github.com/stipub/stixfonts</a></td></tr><tr><td><code>"Charis SIL"</code></td><td>rich in IPA symbols</td><td><a href="fonts/charis-sil/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/charis/" target="_blank" rel="noopener">software.sil.org/charis</a></td></tr><tr><td><code>"Gentium Plus"</code></td><td>rich in IPA symbols</td><td><a href="fonts/gentium-plus/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://software.sil.org/gentium/" target="_blank" rel="noopener">software.sil.org/gentium</a></td></tr><tr><td><code>"Libertinus Serif"</code></td><td>Linux Libertine-like</td><td><a href="fonts/libertinus-serif/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://github.com/alerque/libertinus" target="_blank" rel="noopener">github.com/alerque/libertinus</a></td></tr><tr><td><code>"Noto Sans"</code></td><td>sans-serif</td><td><a href="fonts/noto-sans/OFL.txt" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td><a href="https://fonts.google.com/noto/specimen/Noto+Sans" target="_blank" rel="noopener">fonts.google.com/noto/specimen/Noto+Sans</a></td></tr></table>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>Any other font installed on this computer can be used too. If it is not found, a notice appears under the input box and another typeface is shown in its place</li>
+        <li>When the tree is inserted or pasted into Word, only the font's name goes with it: the font (a bundled one too) must be installed on the computer Word runs on. Otherwise Word shows another typeface, and the text widths no longer fit</li>
+        <li>The Forest code export leaves it out (the typeface is set on the LaTeX side)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[S [NP the dog] [VP barks [PP_{loc} here]]]
+\fontstyle["STIX Two Text", 10pt, #333333]</div>
+        <div class="figure"><img src="guide-figures/fontstyle-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The labels are set in 10pt STIX Two Text (dark gray), and the whole tree shrinks to match.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="escape">
+      <h2>Writing the symbols themselves</h2>
+      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>. <code>@</code> is special only right after <code>]</code>, so you can write it as it is. <code>`</code> is special only right after <code>}</code> or <code>$</code>; to write it there as a character, use <code>\`</code>. For square brackets and braces as characters, write <code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> (<code>which\[q\]</code> gives “which[q]”). This does not apply inside <code>$...$</code>.</p>
+    </section>
+
+    <section class="entry" id="math">
+      <h2>Formulas and feature structures (advanced)</h2>
+      <p class="desc">Enclose part of a label in <code>$...$</code> (inline) or <code>$$...$$</code> (display) to typeset just that part as a formula. When inserted into Word, it becomes a real Word equation that you can edit in place.</p>
+      <div class="math-split">
+        <div class="math-card">
+          <span class="who">If you know (La)TeX</span>
+          You can write much as you would in a (La)TeX math environment. Following linguistic convention, letters are not italic by default. A feature structure can be written as <code>$\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$</code>.
+        </div>
+        <div class="math-card plain">
+          <span class="who">If you don't</span>
+          You can ignore this feature. Everything above is enough to make ordinary trees.
+        </div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S [$\text{NP}\begin{bmatrix} \text{CASE} &amp; \text{nom} \\ \text{PERS} &amp; 3 \end{bmatrix}$ she] [VP runs]]</div>
+        <div class="figure"><img src="guide-figures/math-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The NP label carries a feature matrix for case (CASE) and person (PERS).</div>
+      </div>
+    </section>
+
+    <section class="entry" id="adjust">
+      <h2>Adjusting the tree</h2>
+      <p class="desc">Some basic operations besides the notation.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>Drag a node in the preview to fine-tune its position; double-click it to reset just that node. “Reset all positions” undoes every adjustment.</li>
+        <li>The Width and Height percentages change the proportions of the whole tree without changing the text size.</li>
+        <li>Branch width, in points, sets the width of all the branches.</li>
+      </ul>
+      <div class="callout">
+        <strong>If you get an error:</strong> first check that every <code>[</code> has a matching <code>]</code>, and every <code>{</code> a matching <code>}</code>. The position in the message shows where in your input the problem was found.
+      </div>
+    </section>
+
+    <section class="entry" id="buttons">
+      <h2>Buttons</h2>
+      <p class="desc">The button at the top right switches the display between English and Japanese.</p>
+      <div style="overflow-x:auto"><table style="border-collapse:collapse; font-size:14.5px; color:var(--ink-soft);">
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Open list / Save / Save as…</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Open and save a list of trees as a file</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">+ New tree</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Add a tree to the list</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Download SVG / Download PNG</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save the tree as an image</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy image</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy the tree as an image</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy forest code</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy LaTeX code for the <code>forest</code> package</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Export as .docx</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Save the tree as a Word document (browser and desktop versions)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Copy for Word</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Copy the tree, ready to paste into Word as editable shapes (desktop version)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Insert into Word</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Insert the tree as editable shapes (add-ins)</td></tr>
+        <tr><td style="padding:6px 20px 6px 0; border-bottom:1px solid var(--line); color:var(--ink);">Edit in larger window</td><td style="padding:6px 0; border-bottom:1px solid var(--line);">Open a bigger editor; “Apply to task pane and close” brings the result back (add-ins)</td></tr>
+      </table></div>
+    </section>
+
+    <footer>
+      <span class="wordmark">Dendrograph</span>
+      <span>For setup, see the <a href="install-guide.en.html">installation guide</a>.</span>
+    </footer>
+  </main>
+
+</div>
+</body>
+</html>
