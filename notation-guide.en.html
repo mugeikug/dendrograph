@@ -557,7 +557,7 @@
 
     <section class="entry" id="treesize">
       <h2>Proportions of the tree</h2>
-      <p class="desc">After the tree, write <code>\treesize[height, width]</code> to set the proportions of the whole tree. (100% is normal; the text size does not change.) A single value sets the height; to change only the width, write <code>\treesize[, 90%]</code>. This takes priority over the Width and Height fields.</p>
+      <p class="desc">After the tree, write <code>\treesize[height, width]</code> to set the proportions of the whole tree. (100% is normal; the text size does not change.) A single value sets the height; to change only the width, write <code>\treesize[, 90%]</code>. This takes priority over the Width and Height fields. A narrower width only closes the gaps between words and lines; words are never pushed into each other, so a tree crowded with words comes out wider than asked.</p>
       <div class="example">
         <div class="code">[S [NP the dog] [VP runs]]
 \treesize[75%, 90%]</div>
