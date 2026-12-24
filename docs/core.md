@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.6.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.6.1/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -76,6 +76,8 @@ try {
 各節点の位置を計算します。省略した項目には `defaultLayoutOptions` の値が使われます。
 
 `\treesize` で縦を縮める図では、その比率を `options.scaleY` に渡してください（v0.4.3 から。例: `layoutTree(tree, { measureText, scaleY: treeSize.height ?? 1 })`）。横の位置は、縦に縮めたときの高さで、語・枝・三角形・`\domain` の形が重ならないように決めるので、比率によって変わります。渡さなければ 1（縮めない）として計算します。そのあと `x` と `y` に比率を掛けるのは、これまでどおりです。
+
+横を縮める図では、その比率も `options.scaleX` に渡してください（v0.6.1 から。例: `layoutTree(tree, { measureText, scaleY: treeSize.height ?? 1, scaleX: treeSize.width ?? 1 })`）。`x` に比率を掛けたあとで語・枝・三角形が重ならないように、狭める分を隙間だけに留めて並べます。そのため、語が詰まった木では、指定した比率ほどには狭くなりません（Dendrograph 本体で `\treesize[, 50%]` と書いた木は、元の幅の 9 割近くに留まることがあります）。渡さないと、これまでどおり位置にだけ比率が掛かり、語が重なることがあります。1 以上の比率では何も変わりません。
 
 v0.4.3 から、横の並べ方が変わりました。
 

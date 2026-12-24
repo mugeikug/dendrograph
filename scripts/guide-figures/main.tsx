@@ -18,7 +18,7 @@ const examples: { name: string; code: string; handles?: boolean }[] = await (awa
 const out: Record<string, string> = {}
 for (const { name, code, handles } of examples) {
   const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(code)
-  const options = applyFontStyle({ ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1 }, fontStyle)
+  const options = applyFontStyle({ ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1, scaleX: treeSize.width ?? 1 }, fontStyle)
   // Measured in the bundled font only once it is in.
   if (options.font?.bundled) await loadBundledFont(options.font.bundled)
   const layout = layoutTree(tree, options)

@@ -115,8 +115,12 @@ function App() {
     try {
       const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(activeEntry.input)
       // What the notation says wins over the fields below the input box.
-      // The vertical scale decides how close things at different heights may come.
-      const options = applyFontStyle({ ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y }, fontStyle)
+      // The vertical scale decides how close things at different heights may come, and
+      // a narrowing horizontal one how close sisters may come without meeting.
+      const options = applyFontStyle(
+        { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y, scaleX: treeSize.width ?? activeEntry.aspectScale.x },
+        fontStyle,
+      )
       return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt, fontStyle }
     } catch (e) {
       return {
@@ -132,7 +136,7 @@ function App() {
     }
     // fontEpoch: measured again once a bundled font is in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y, fontEpoch])
+  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y, activeEntry.aspectScale.x, fontEpoch])
 
   const bundledFamily = options.font?.bundled
   const [fontLoadError, setFontLoadError] = useState<string | null>(null)

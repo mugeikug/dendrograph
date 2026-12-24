@@ -33,6 +33,10 @@ export interface LayoutOptions {
   /** The vertical scale the tree is drawn at (\treesize), which decides how close
    *  things at different heights may come. Omit for 1. */
   scaleY?: number
+  /** The horizontal scale the tree is drawn at (\treesize). Below 1, the layout keeps
+   *  words and lines from meeting once `x` is multiplied by it: what they draw takes
+   *  1/scaleX as much room here, and only the gaps between them shrink. Omit for 1. */
+  scaleX?: number
   /** The labels' typeface (\fontstyle, see `applyFontStyle`); omit for the default,
    *  Times New Roman with Yu Mincho. */
   font?: LabelFont
@@ -271,6 +275,9 @@ interface Context {
   opts: LayoutOptions
   rowY: number[]
   scaleY: number
+  /** How much wider than drawn a width counts here: 1 / scaleX when \treesize narrows
+   *  the tree (see `LayoutOptions.scaleX`), else 1. */
+  widen: number
   domains: Map<string, DomainSpec[]>
   /** The slope each group of forks is spread to at least (x per y, node to node), by
    *  the path of the group's first fork (see `buildSubtree`). */
@@ -346,32 +353,32 @@ function shapeOf(root: LocalNode, ctx: Context): Shape {
 
 /** What a node draws itself: its label, its branches (or triangle) and its domains. */
 function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
-  const { opts, rowY, scaleY } = ctx
+  const { opts, rowY, scaleY, widen: k } = ctx
   {
     const { node, localX: x, top } = n
     if (node.label.length > 0) {
       const { left, right } = labelRoom(node.label, opts)
       const [t, b] = labelBand(node.label, opts)
-      text.box(x - left, top + t, x + right, top + b)
+      text.box(x - left * k, top + t, x + right * k, top + b)
     } else {
-      line.box(x - 0.5, top, x + 0.5, top + 1)
+      line.box(x - 0.5 * k, top, x + 0.5 * k, top + 1)
     }
     const start = branchStart(node, top, opts)
     const base = Math.max((rowY[n.depth + 1] ?? rowY[n.depth] + opts.rowHeight) * scaleY, start + 4)
     if (node.isTriangle) {
-      const w = measureYieldWidth(node, opts)
+      const w = measureYieldWidth(node, opts) * k
       line.polygon([{ x, y: start }, { x: x + w / 2, y: base }, { x: x - w / 2, y: base }])
       const [t, b] = labelBand(node.triangleYield ?? [], opts)
       text.box(x - w / 2, base + t, x + w / 2, base + b)
     } else if (node.roof) {
-      const l = Math.min(...n.children.map((c) => c.localX - Math.max(c.width, opts.minNodeWidth) / 2))
-      const r = Math.max(...n.children.map((c) => c.localX + Math.max(c.width, opts.minNodeWidth) / 2))
+      const l = Math.min(...n.children.map((c) => c.localX - (Math.max(c.width, opts.minNodeWidth) / 2) * k))
+      const r = Math.max(...n.children.map((c) => c.localX + (Math.max(c.width, opts.minNodeWidth) / 2) * k))
       line.polygon([{ x, y: start }, { x: r, y: base }, { x: l, y: base }])
     } else {
       n.children.forEach((c, i) => {
         const style = node.branchStyles?.[i]
         if (style?.lineType === 'none') return
-        line.segment({ x, y: start }, { x: c.localX, y: c.top }, ptToPx(style?.widthPt ?? opts.branchWidthPt) / 2)
+        line.segment({ x, y: start }, { x: c.localX, y: c.top }, (ptToPx(style?.widthPt ?? opts.branchWidthPt) / 2) * k)
       })
     }
     for (const spec of ctx.domains.get(node.path) ?? []) domainOutline(n, spec, ctx, line)
@@ -380,16 +387,17 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
 
 /** A `\domain` around `top`, as render/domainGeometry.ts draws it. */
 function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Outline) {
-  const { opts, rowY, scaleY } = ctx
+  const { opts, rowY, scaleY, widen: k } = ctx
   const pad = ptToPx(spec.paddingPt)
+  const padX = pad * k
   const points: Point[] = []
   const box = (x1: number, y1: number, x2: number, y2: number) =>
-    points.push({ x: x1 - pad, y: y1 - pad }, { x: x2 + pad, y: y1 - pad }, { x: x2 + pad, y: y2 + pad }, { x: x1 - pad, y: y2 + pad })
+    points.push({ x: x1 - padX, y: y1 - pad }, { x: x2 + padX, y: y1 - pad }, { x: x2 + padX, y: y2 + pad }, { x: x1 - padX, y: y2 + pad })
   const visit = (n: LocalNode) => {
     if (n.node.label.length > 0) {
       const { left, right } = labelSides(n.node.label, opts)
       const bottom = Math.max(n.top + opts.fontSize * 1.25, n.top + measureLabelHeight(n.node, opts))
-      box(n.localX - left, n.top + opts.fontSize * 0.1, n.localX + right, bottom)
+      box(n.localX - left * k, n.top + opts.fontSize * 0.1, n.localX + right * k, bottom)
     } else {
       points.push({ x: n.localX, y: n.top - pad })
     }
@@ -397,7 +405,7 @@ function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Out
       const start = branchStart(n.node, n.top, opts)
       const base = Math.max((rowY[n.depth + 1] ?? rowY[n.depth] + opts.rowHeight) * scaleY, start + 4)
       const bottom = n.node.triangleYield ? base + opts.fontSize * 1.25 : base
-      box(n.localX - n.width / 2, base, n.localX + n.width / 2, bottom)
+      box(n.localX - (n.width / 2) * k, base, n.localX + (n.width / 2) * k, bottom)
     }
     n.children.forEach(visit)
   }
@@ -586,7 +594,7 @@ export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {})
   const rowY = computeRowY(tree, opts)
   const domains = new Map<string, DomainSpec[]>()
   for (const d of tree.domains ?? []) domains.set(d.path, [...(domains.get(d.path) ?? []), d])
-  const base = { opts, rowY, scaleY: opts.scaleY ?? 1, domains }
+  const base = { opts, rowY, scaleY: opts.scaleY ?? 1, widen: 1 / Math.min(1, opts.scaleX ?? 1), domains }
   const build = (slopes: Map<string, number>) => {
     const ctx: Context = { ...base, slopes, needed: new Map() }
     return { ...buildSubtree(tree, 0, false, ctx), needed: ctx.needed }
