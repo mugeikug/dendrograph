@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.8.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.9.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -126,6 +126,7 @@ v0.8.0 から `lineType` に `double`（二重線）が加わりました。描�
 - 読み取ると、`=名前` の位置には葉の節点ができ、`shared: { name, path, label }` が付きます（`path` と `label` は `~名前` の節点のもの）。配置ではこの葉が場所だけを取り、ラベルは描きません（`TreeNode` を自分で描くときは `shared` のある節点を飛ばしてください）。
 - `branchLines` はこの葉への枝を返しません。代わりに `sharedBranchLines(layout, options?, scaleX?, scaleY?)` が、親から `~名前` の節点への線を `{ from, slot, to, widthPt, lineType, around, d, doubleD? }` の配列で返します。`d` は SVG のパスデータ、`doubleD` は二重線のときの2本の線です（描き方は `doublePieces` と同じ）。`around` が `true` のときは、相手が親自身の子の下にあるので曲線になります。普通の枝と同じ太さ・線種で、枝と一緒に描いてください。
 - `~名前` がない、または相手が親自身かその上の節点のときは、読み取りでエラーになります。
+- `\path` は `=名前` を通り抜けないので、2つの節点の間の経路は、書いた位置の枝をたどる1通りに決まります。`=x~w` のように名前を付けると、その名前を `\path` の下の端にできます（v0.9.0 から）。`pathLines` の線は、親からの枝に沿って x の所まで来て止まります。この名前は `\path` の下の端にしか使えず、`\linestyle`・`\domain`・移動の矢印に使うと、読み取りでエラーになります。
 
 ```js
 for (const { d, widthPt } of sharedBranchLines(layout, { measureText })) {
@@ -281,6 +282,15 @@ v0.7.0 では、次のものも加わりました。
 - `\linestyle` の `shape=rounded`（`square` の角を丸めたもの）と、7番目の項目 `side=above|below`（`style.side`。既定 `below`。文でだけ使います）。`rounded` の線も `d` に入っています。
 - `\domain` の `shape=rounded`（角の丸い四角）。`domainShapes` では `kind: 'rect'` に `radius`（px）が付くので、`<rect rx={radius} ry={radius}>` で描いてください。
 - `\` を前に付けた記号は、ただの文字になります。これまでの `\[ \] \{ \} \~ \$ \`` に加え、`\_ \^ \@ \# \% \& \\` も使えます。2つ以上続く下線（`__`）は、そのまま文字（空所の下線）です。木の中でも同じです。
+
+### 複数の木・複数行の文（`\newline`。v0.9.0 から）
+
+`[ ]` の木を続けて書くと横に並び、`\newline` の後の木は次の段に並びます。文では、`\newline` の所で改行します。
+
+- 木が2つ以上（文が2行以上）のときは、`tree` が描かない根になります。この根は `path: '0'` で、ラベルはありません。`children` が1つ1つの木（行）です。`rows` には、各木（行）が何段目か（0 から）が入ります。木（行）の `path` は `'0-0'`・`'0-1'`… で、その下の節点も `'0-0-1'` のように続きます。文の根と各行には、どちらも `sentence: true` が付きます。木が1つ（文が1行）のときは、今までと同じです（`rows` はなく、根の `path` は `'0'`）。
+- `layoutTree` は木（行）ごとに配置し、段の中で上端を揃えて横に並べます。木では段を中央に揃え、文では行を左に揃えます。根の `LayoutNode` は最初の木の根と同じ位置にあり、描きません（ラベルも枝もありません）。`branchLines` は根からの枝を返しません。`TreeNode` を自分でたどって描くときは、`rows` のある節点を飛ばしてください。
+- `detectConnectors`・`arrowDrawings`・`figureBounds` などは、そのまま使えます。名前はすべての木を通して数えるので、別々の木の節点も結ばれます（sideward movement など）。`\path` は別々の木の間には引けません（`ParseError`）。
+- 文で、別々の行を同じ名前や `\linestyle{名前}{名前}` で結ぼうとすると `ParseError` になります。
 
 ### 数式（`$...$`）
 

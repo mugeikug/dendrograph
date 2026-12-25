@@ -73,6 +73,18 @@ export interface TreeNode {
    *  that node's label were here, so that the mother sits where she would over it.
    *  `path` and `label` are the named node's, filled in once the whole tree is read. */
   shared?: { name: string; path: string; label: LabelSegment[] }
+  /** Only on the root of several trees written one after another (or of a sentence of
+   *  several lines, split by `\newline`; user's request 2026-12-26): this root is not a
+   *  node of its own -- no label, no branches -- and its children are the trees (lines),
+   *  each with the row it goes in, counted from 0 (`\newline` starts the next row). The
+   *  trees of a row stand side by side. Lines may join nodes of different trees
+   *  (sideward movement), but not of different lines of a sentence. */
+  rows?: number[]
+}
+
+/** Whether a node is the root of several trees, which is not drawn (`TreeNode.rows`). */
+export function isTreeSet(node: TreeNode): boolean {
+  return node.rows !== undefined
 }
 
 /** Whether a node is a child written `=name` (see `TreeNode.shared`). */

@@ -78,7 +78,9 @@ export function placeSentenceConnectors(
     const [l, r] = span(i)
     for (const j of placedSoFar) {
       const [lj, rj] = span(j)
-      if (ends[j].sign === ends[i].sign && Math.min(r, rj) - Math.max(l, lj) > 0) depths[i] = Math.max(depths[i], depths[j] + STACK_GAP * f)
+      // (Only on the same line of a sentence split by `\newline`.)
+      const sameLine = ends[j].connector.fromPath === ends[i].connector.fromPath
+      if (sameLine && ends[j].sign === ends[i].sign && Math.min(r, rj) - Math.max(l, lj) > 0) depths[i] = Math.max(depths[i], depths[j] + STACK_GAP * f)
     }
     placedSoFar.push(i)
   }

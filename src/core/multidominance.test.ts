@@ -8,6 +8,7 @@ import { detectConnectors } from './movement'
 import { layoutToOoxml } from '../export/ooxml'
 import { treeToForestCode } from '../export/forest'
 import { sharedBranchLines } from '../render/geometry'
+import { pathDrawings } from '../render/pathGeometry'
 
 const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText, measureMath: renderMathToSvg }
 const COORDINATION = '[S John [VP_1 wrote =x] and [VP_2 played [NP~x a scherzo]]]'
@@ -47,6 +48,38 @@ describe('multidominance (=name)', () => {
     const round = sharedBranchLines(layoutTree(parseDocument(WH).tree, opts), opts)
     expect(round[0].around).toBe(true)
     expect(round[0].d).toContain('C ')
+  })
+
+  describe('a \\path ending at =x~w', () => {
+    const TAGGED = '[S~y John [VP_1 wrote =x~w] and [VP_2 played [NP~x a scherzo~z]]]'
+
+    it('takes the name only for a \\path to end at', () => {
+      const slot = parseDocument(TAGGED).tree.children[1].children[1]
+      expect(slot).toMatchObject({ arrowTag: 'w', shared: { name: 'x' } })
+      expect(parseDocument(`${TAGGED}\n\\path{y}{w}`).tree.paths?.[0]).toMatchObject({ fromPath: '0-1-1', toPath: '0' })
+      // Never passed through, never the upper end, and used by nothing else.
+      expect(() => parseDocument(`${TAGGED}\n\\path{z}{w}`)).toThrow(ParseError)
+      expect(() => parseDocument(`${TAGGED}\n\\linestyle{y}{w}`)).toThrow(ParseError)
+      expect(() => parseDocument('[S [VP_1 wrote =x~w] [VP_2 t~w [NP~x a]]]')).toThrow(ParseError)
+    })
+
+    it('goes one way only between two nodes: by the branches as written', () => {
+      const doc = parseDocument(`${TAGGED}\n\\path{z}{y}`)
+      const [p] = pathDrawings(layoutTree(doc.tree, opts), opts)
+      const vp2 = layoutTree(doc.tree, opts).nodesByPath.get('0-3')!
+      expect(p.runs.some((r) => r.some((q) => Math.abs(q.x - vp2.x) < 20))).toBe(true)
+    })
+
+    it('runs on along the branch to x and stops beside it', () => {
+      const layout = layoutTree(parseDocument(`${TAGGED}\n\\path{w}{y}`).tree, opts)
+      const np = layout.nodesByPath.get('0-3-1')!
+      const [p] = pathDrawings(layout, opts)
+      const end = p.runs.at(-1)!.at(-1)!
+      expect(Math.abs(end.x - np.x)).toBeLessThan(np.width / 2 + 4)
+      expect(end.y).toBeLessThanOrEqual(np.y + 1)
+      const round = pathDrawings(layoutTree(parseDocument(`${WH.replace('=1', '=1~s').replace('[CP', '[CP~c')}\n\\path{s}{c}`).tree, opts), opts)
+      expect(round[0].runs.at(-1)!.length).toBeGreaterThan(10)
+    })
   })
 
   it('goes into Word and leaves it out of forest', () => {

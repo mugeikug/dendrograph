@@ -329,10 +329,22 @@ function resolveShared(tree: TreeNode, s: ParserState) {
   if (!s.shared?.length) return
   const named = new Map<string, TreeNode>()
   const visit = (n: TreeNode) => {
-    if (n.arrowTag !== undefined && !named.has(n.arrowTag)) named.set(n.arrowTag, n)
+    if (n.arrowTag !== undefined && !n.shared && !named.has(n.arrowTag)) named.set(n.arrowTag, n)
     n.children.forEach(visit)
   }
   visit(tree)
+  // A name on `=name` (`=x~w`) is only for a \path to end at, so it may stand nowhere else.
+  const places = namedPlaces(tree)
+  for (const { node, pos } of s.shared) {
+    const tag = node.arrowTag
+    if (tag !== undefined && places.filter((p) => p.name === tag).length > 1) {
+      throw new ParseError(
+        `"=${node.shared!.name}~${tag}" の "${tag}" は \\path の端にしか使えないので、ほかの所には付けられません`,
+        `The name "${tag}" on "=${node.shared!.name}~${tag}" is only for a \\path to end at, so it cannot be used anywhere else`,
+        pos,
+      )
+    }
+  }
   for (const { node, pos } of s.shared) {
     const name = node.shared!.name
     const target = named.get(name)
@@ -655,9 +667,18 @@ function parseNode(s: ParserState, path: string): TreeNode {
       if (word.length === 0) {
         throw new ParseError(`予期しない文字です: "${s.input[s.pos]}"`, `Unexpected character: "${s.input[s.pos]}"`, wordStart)
       }
-      const share = sharedName(word)
+      // `=x~w`: a name for a \path to end at (on the branch to x from this mother).
+      const { rest: shareText, arrowTag: shareTag } = extractArrowTag(word)
+      const share = sharedName(shareText)
       if (share !== undefined) {
-        const node: TreeNode = { path: `${path}-${children.length}`, label: [], children: [], isTriangle: false, shared: { name: share, path: '', label: [] } }
+        const node: TreeNode = {
+          path: `${path}-${children.length}`,
+          label: [],
+          children: [],
+          isTriangle: false,
+          shared: { name: share, path: '', label: [] },
+          ...(shareTag !== undefined && { arrowTag: shareTag }),
+        }
         ;(s.shared ??= []).push({ node, pos: wordStart })
         children.push(node)
         continue
@@ -826,10 +847,19 @@ function readNamedDirectiveAt(s: ParserState): NamedDirective | null {
 /** Matches the names in `\linestyle{to}{from}` and `\path{to}{from}` (the end markers'
  *  order) to the nodes so named, and records them on the root (`TreeNode.links`, `TreeNode.paths`). */
 function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineStyles: Map<string, LineStyleSpec>, sentence = false) {
-  const byName = new Map<string, { path: string; anchor?: string }[]>()
-  for (const { name, node, anchor } of namedPlaces(tree)) byName.set(name, [...(byName.get(name) ?? []), { path: node.path, anchor }])
-  const single = (d: NamedDirective, name: string): { path: string; anchor?: string } => {
+  const byName = new Map<string, { path: string; anchor?: string; slot?: boolean }[]>()
+  for (const { name, node, anchor } of namedPlaces(tree)) {
+    byName.set(name, [...(byName.get(name) ?? []), { path: node.path, anchor, ...(node.shared && { slot: true }) }])
+  }
+  const single = (d: NamedDirective, name: string): { path: string; anchor?: string; slot?: boolean } => {
     const places = byName.get(name) ?? []
+    if (places[0]?.slot && d.command !== 'path') {
+      throw new ParseError(
+        `"=…~${name}" の名前は \\path の端にしか使えません(\\${d.command} では指せません)`,
+        `A name on "=…~${name}" is only for a \\path to end at (\\${d.command} cannot use it)`,
+        d.position,
+      )
+    }
     if (places.length === 0) {
       throw new ParseError(`\\${d.command} の "${name}" という名前(~${name} か \`${name})がどこにもありません`, `\\${d.command}: the name "${name}" (~${name} or \`${name}) is nowhere in the tree`, d.position)
     }
@@ -1090,6 +1120,47 @@ export interface ParsedDocument {
   branchWidthPt?: number
 }
 
+/** `\newline`: what follows goes on the next row (trees) or line (a sentence). */
+const NEWLINE_RE = /\\newline(?![A-Za-z])/y
+
+function readNewlineAt(s: ParserState): boolean {
+  NEWLINE_RE.lastIndex = s.pos
+  if (!NEWLINE_RE.test(s.input)) return false
+  s.pos = NEWLINE_RE.lastIndex
+  return true
+}
+
+/** One tree, or several written one after another, side by side, `\newline` starting
+ *  the next row (user's request, 2026-12-26). Several are gathered under a root that
+ *  is not drawn (`TreeNode.rows`); their paths start "0-0", "0-1", and so on. */
+function parseTrees(s: ParserState): TreeNode {
+  const trees = [parseNode(s, '0')]
+  const rows = [0]
+  let broken = false
+  for (;;) {
+    skipWs(s)
+    const at = s.pos
+    if (readNewlineAt(s)) {
+      broken = true
+      skipWs(s)
+      if (s.input[s.pos] !== '[') throw new ParseError('\\newline の後には木を書いてください', 'A tree must follow \\newline', at)
+      continue
+    }
+    if (s.input[s.pos] !== '[') break
+    trees.push(parseNode(s, `0-${trees.length}`))
+    rows.push(rows[rows.length - 1] + (broken ? 1 : 0))
+    broken = false
+  }
+  if (trees.length === 1) return trees[0]
+  // The first was read as the root, "0": it is the first of the set, "0-0".
+  const repath = (n: TreeNode) => {
+    n.path = `0-0${n.path.slice(1)}`
+    n.children.forEach(repath)
+  }
+  repath(trees[0])
+  return { path: '0', label: [], children: trees, isTriangle: false, rows }
+}
+
 /** Reads a tree and the directives after it. For repeated directives, later ones win. */
 export function parseDocument(input: string): ParsedDocument {
   const s: ParserState = { input, pos: 0 }
@@ -1097,7 +1168,7 @@ export function parseDocument(input: string): ParsedDocument {
   if (s.pos >= s.input.length) {
     throw new ParseError('入力が空です', 'The input is empty', s.pos)
   }
-  const tree = parseNode(s, '0')
+  const tree = parseTrees(s)
   resolveShared(tree, s)
   const lineStyles = new Map<string, LineStyleSpec>()
   const branchStyles: BranchStyleDirective[] = []
@@ -1168,7 +1239,15 @@ export function parseSentence(input: string): ParsedDocument {
   if (words.trim() === '') {
     throw new ParseError(end < input.length ? '指定の前に文がありません' : '入力が空です', end < input.length ? 'There is no sentence before the directives' : 'The input is empty', end)
   }
-  const tree: TreeNode = { path: '0', label: parseLabelSegments(words.replace(/\s+/g, ' ')), children: [], isTriangle: false, sentence: true }
+  const lines = sentenceLines(words)
+  if (lines.length > 1 && lines.some((l) => l.text.trim() === '')) {
+    throw new ParseError('\\newline の前後には文を書いてください', 'There must be words before and after \\newline', lines.find((l) => l.text.trim() === '')!.start)
+  }
+  const line = (text: string, path: string): TreeNode => ({ path, label: parseLabelSegments(text.replace(/\s+/g, ' ')), children: [], isTriangle: false, sentence: true })
+  const tree: TreeNode =
+    lines.length === 1
+      ? line(words, '0')
+      : { path: '0', label: [], children: lines.map((l, i) => line(l.text.trim(), `0-${i}`)), isTriangle: false, sentence: true, rows: lines.map((_, i) => i) }
   const s: ParserState = { input, pos: end }
   const lineStyles = new Map<string, LineStyleSpec>()
   const fontStyle: FontStyle = {}
@@ -1199,7 +1278,48 @@ export function parseSentence(input: string): ParsedDocument {
     throw new ParseError(`余分な文字があります: "${extra}"`, `Unexpected text after the directives: "${extra}"`, s.pos)
   }
   resolveDirectives(tree, named, lineStyles, true)
+  if (tree.rows) {
+    // A line joins parts of one line only (user's choice, 2026-12-26).
+    const lineOf = (path: string) => path.split('-')[1]
+    const seen = new Map<string, string>()
+    for (const { name, node } of namedPlaces(tree)) {
+      const other = seen.get(name)
+      if (other !== undefined && other !== lineOf(node.path)) {
+        throw new ParseError(`"${name}" が別々の行にあります。線は同じ行の中でしか引けません`, `"${name}" is on two different lines: a line can only join parts of the same line`, 0)
+      }
+      seen.set(name, lineOf(node.path))
+    }
+    for (const link of tree.links ?? []) {
+      if (lineOf(link.fromPath) !== lineOf(link.toPath)) {
+        throw new ParseError('\\linestyle の2つの名前が別々の行にあります。線は同じ行の中でしか引けません', 'The two names in \\linestyle are on different lines: a line can only join parts of the same line', end)
+      }
+    }
+  }
   return { tree, lineStyles, treeSize: {}, fontStyle }
+}
+
+/** A sentence's words split into lines at `\newline` (outside braces and math), with
+ *  where each starts. */
+function sentenceLines(words: string): { text: string; start: number }[] {
+  const lines: { text: string; start: number }[] = []
+  let depth = 0
+  let math = false
+  let start = 0
+  for (let i = 0; i < words.length; i++) {
+    const ch = words[i]
+    if (ch === '\\') {
+      NEWLINE_RE.lastIndex = i
+      if (depth === 0 && !math && NEWLINE_RE.test(words)) {
+        lines.push({ text: words.slice(start, i), start })
+        start = NEWLINE_RE.lastIndex
+        i = start - 1
+      } else i++
+    } else if (ch === '$') math = !math
+    else if (!math && ch === '{') depth++
+    else if (!math && ch === '}') depth--
+  }
+  lines.push({ text: words.slice(start), start })
+  return lines
 }
 
 export function parseTree(input: string): TreeNode {

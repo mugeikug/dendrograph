@@ -328,15 +328,18 @@ function TreeNodeSvg({
 }) {
   return (
     <g>
-      <DraggableNode
-        n={n}
-        opts={opts}
-        adjustments={adjustments}
-        onAdjustNode={onAdjustNode}
-        onResetNode={onResetNode}
-        scaleX={scaleX}
-        scaleY={scaleY}
-      />
+      {/* The root of several trees is not there either (`TreeNode.rows`). */}
+      {!n.node.rows && (
+        <DraggableNode
+          n={n}
+          opts={opts}
+          adjustments={adjustments}
+          onAdjustNode={onAdjustNode}
+          onResetNode={onResetNode}
+          scaleX={scaleX}
+          scaleY={scaleY}
+        />
+      )}
 
       {/* A child written `=name` draws nothing and cannot be dragged: it is not there. */}
       {n.children.filter((child) => !child.node.shared).map((child) => (

@@ -98,6 +98,15 @@ export interface ForestExportOptions {
 /** Converts the tree's structure and labels (not manual on-screen positions -- forest
  *  has its own layout engine with a different model) into forest/TikZ LaTeX code. */
 export function treeToForestCode(tree: TreeNode, options: ForestExportOptions = {}): string {
+  // Several trees (`TreeNode.rows`) are a forest each: side by side with a \quad between
+  // them, a row under another after a blank line. Lines between them are left out, as
+  // all lines are.
+  if (tree.rows) {
+    const rows = tree.rows
+    const one = tree.children.map((c) => treeToForestCode(c, options))
+    if (options.standalone === false) return one.join('\n')
+    return one.map((code, i) => (i === 0 ? code : `${rows[i] === rows[i - 1] ? '\\quad\n' : '\n\n\\bigskip\n\n'}${code}`)).join('')
+  }
   const body = nodeToForest(tree, '  ')
   if (options.standalone === false) return body
   return `\\begin{forest}\n  for tree={\n    parent anchor=south,\n    child anchor=north,\n    align=center,\n    edge={-},\n  }\n${body}\n\\end{forest}`

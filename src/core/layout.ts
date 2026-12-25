@@ -604,9 +604,59 @@ function computeRowY(tree: TreeNode, opts: LayoutOptions): number[] {
 
 export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {}): LayoutResult {
   const opts: LayoutOptions = { ...defaultLayoutOptions, ...options }
-  const rowY = computeRowY(tree, opts)
   const domains = new Map<string, DomainSpec[]>()
   for (const d of tree.domains ?? []) domains.set(d.path, [...(domains.get(d.path) ?? []), d])
+  if (!tree.rows) return layoutOne(tree, opts, domains)
+  return layoutSet(tree, tree.rows, opts, domains)
+}
+
+/** Room between two trees side by side, and between two rows, in font sizes; a
+ *  sentence's lines leave room for the lines drawn under and over their words. */
+const SET_GAP = 3
+const SET_ROW_GAP = 2
+const SENTENCE_ROW_GAP = 2.5
+
+/** Several trees (`TreeNode.rows`), each laid out on its own: those of a row side by
+ *  side, their tops level, the rows one under another, centered (a sentence's lines
+ *  start at the left). The root stands where the first tree's root is, and is not drawn. */
+function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: Map<string, DomainSpec[]>): LayoutResult {
+  const parts = set.children.map((c) => layoutOne(c, opts, domains))
+  const count = Math.max(...rows) + 1
+  const rowWidth = Array.from({ length: count }, (_, r) => {
+    const inRow = parts.filter((_, i) => rows[i] === r)
+    return inRow.reduce((sum, p) => sum + p.width, 0) + SET_GAP * opts.fontSize * (inRow.length - 1)
+  })
+  const width = Math.max(...rowWidth)
+  const nodesByPath = new Map<string, LayoutNode>()
+  const rowGap = (set.sentence ? SENTENCE_ROW_GAP : SET_ROW_GAP) * opts.fontSize
+  let top = 0
+  let height = 0
+  const roots: LayoutNode[] = []
+  for (let r = 0; r < count; r++) {
+    let x = set.sentence ? 0 : (width - rowWidth[r]) / 2
+    let rowHeight = 0
+    parts.forEach((p, i) => {
+      if (rows[i] !== r) return
+      const shift = (n: LayoutNode): LayoutNode => {
+        const moved = { ...n, x: n.x + x, y: n.y + top, children: n.children.map(shift) }
+        nodesByPath.set(n.node.path, moved)
+        return moved
+      }
+      roots[i] = shift(p.root)
+      x += p.width + SET_GAP * opts.fontSize
+      rowHeight = Math.max(rowHeight, p.height)
+    })
+    height = top + rowHeight
+    top = height + rowGap
+  }
+  const first = roots[0]
+  const root: LayoutNode = { node: set, x: first.x, y: first.y, width: 0, depth: 0, rowBelow: 0, children: roots }
+  nodesByPath.set(set.path, root)
+  return { root, width, height, nodesByPath }
+}
+
+function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, DomainSpec[]>): LayoutResult {
+  const rowY = computeRowY(tree, opts)
   const base = { opts, rowY, scaleY: opts.scaleY ?? 1, widen: 1 / Math.min(1, opts.scaleX ?? 1), domains }
   const build = (slopes: Map<string, number>) => {
     const ctx: Context = { ...base, slopes, needed: new Map() }

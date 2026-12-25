@@ -74,8 +74,9 @@ export function branchLines(root: LayoutNode, defaultWidthPt: number, isBend: (p
   }
   /** `covered`: the branch of `n` already drawn as part of the one arriving at it. */
   const visit = (n: LayoutNode, covered: number) => {
-    // A roof's children hang under its triangle, not on branches.
-    if (n.node.roof) return n.children.forEach((child) => visit(child, -1))
+    // A roof's children hang under its triangle, not on branches; trees written one
+    // after another have no root to hang from (`TreeNode.rows`).
+    if (n.node.roof || n.node.rows) return n.children.forEach((child) => visit(child, -1))
     n.children.forEach((child, i) => {
       const { widthPt, lineType } = branchStyleOf(n.node, i, defaultWidthPt)
       // A child written `=name` has its branch drawn to the node it names (`sharedBranches`).
