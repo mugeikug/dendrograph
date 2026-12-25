@@ -125,7 +125,7 @@ function App() {
         { ...baseOptions, branchWidthPt: branchWidthPt ?? baseOptions.branchWidthPt, scaleY: treeSize.height ?? activeEntry.aspectScale.y, scaleX: treeSize.width ?? activeEntry.aspectScale.x },
         fontStyle,
       )
-      return { tree, layout: layoutTree(tree, options), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt, fontStyle }
+      return { tree, layout: layoutTree(tree, { ...options, lineStyles }), options, lineStyles, error: null as unknown, treeSize, codeBranchWidthPt: branchWidthPt, fontStyle }
     } catch (e) {
       return {
         tree: null,

@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.9.1/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.9.2/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -98,6 +98,8 @@ v0.4.3 から、横の並べ方が変わりました。
 三角形の中に句を書いた節点（`roof`）では、子の語や句が次の行に並び、ラベルのない句と三角形だけは、その行より少し下（`y` がその分大きい）から始まります。下がる量（`o.fontSize × 0.6`）はその節点の `drop` に入っています（v0.4.2 から）。v0.4.2 からは、縦の比率（`\treesize`）を小さくしてもこの量を縮めず、三角形の底辺と句の間を空けたままにします。比率を掛けるときは、`y × 縦の比率` に `dropShift(節点, 縦の比率)` を足してください（`drop` の無い節点では 0）。その節点が三角形なら、底辺の位置はその分を引いた値です。その句の横に並ぶ語は、句の枝に重ならない位置に置きます（v0.4.2 では枝の広がる範囲の外。v0.4.3 からは、枝にかからなければその内側まで寄せます）。
 
 `measureText(text, fontSize, fontFamily?)` は文字列の幅（px）を返す関数です。省略すると文字数からの概算になるので、実際の表示では上の例のように指定してください。v0.5.0 から、3つ目の引数に CSS の font-family の値（`\fontstyle` で決まる書体。下の「フォント」）が渡されます。`ctx.font = `${fontSize}px ${fontFamily ?? DEFAULT_FONT_FAMILY}`` のように使ってください。無視しても動きますが、`\fontstyle` のある図では幅が合わなくなります。
+
+v0.9.2 から、`options.lineStyles` に `parseDocument` の `lineStyles` を渡せます（例: `layoutTree(tree, { measureText, lineStyles })`）。渡すと、「コ」の字型の線（`square`・`rounded`）の両端から下りる縦の部分を、枝と同じように語や枝から離して配置します。たとえば `[I [vP John [v' wondered-v …]]]` の I と John を結ぶ線では、John から下りる線が wondered-v に掛からない所まで、vP の枝が広がります。渡さなければ、これまでどおりの配置です。
 
 v0.5.0 から、ラベルの左右に取る余白が `fontSize × 0.75` になりました（以前は 12px 固定。既定の 16px では同じ値です）。
 

@@ -21,7 +21,7 @@ for (const { name, code, handles, sentence } of examples) {
   const options = applyFontStyle({ ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1, scaleX: treeSize.width ?? 1 }, fontStyle)
   // Measured in the bundled font only once it is in.
   if (options.font?.bundled) await loadBundledFont(options.font.bundled)
-  const layout = layoutTree(tree, options)
+  const layout = layoutTree(tree, { ...options, lineStyles })
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)

@@ -1,5 +1,6 @@
 import { passThroughIndex } from './branchStyle'
-import { ptToPx, type DomainSpec } from './lineStyle'
+import { ptToPx, resolveLineStyle, type DomainSpec, type LineStyleSpec } from './lineStyle'
+import { detectConnectors } from './movement'
 import { houseShape, Outline, separation, type Point } from './outline'
 import { isTerminal, plainText, type LabelSegment, type LabelSpace, type TreeNode } from './treeModel'
 import { approximateMeasureText, type MeasureText } from './textWidth'
@@ -40,6 +41,10 @@ export interface LayoutOptions {
   /** The labels' typeface (\fontstyle, see `applyFontStyle`); omit for the default,
    *  Times New Roman with Yu Mincho. */
   font?: LabelFont
+  /** The `\linestyle` styles (`parseDocument`'s `lineStyles`). Given, the layout keeps the
+   *  upright stretches of square and rounded connectors clear of words and branches, as
+   *  it does branches (v0.9.2); omitted, it lays the tree out without regard to them. */
+  lineStyles?: Map<string, LineStyleSpec>
 }
 
 export const defaultLayoutOptions: LayoutOptions = {
@@ -286,6 +291,65 @@ interface Context {
   slopes: Map<string, number>
   /** What each fork needed, packed as tight as its subtrees allow, by group. */
   needed: Map<string, number[]>
+  /** The upright stretches of square connectors, by the node they hang from (see
+   *  `squareLegs`). */
+  legs: Map<string, Leg[]>
+}
+
+/** Where a square (or rounded) connector goes down from a node: `dx` from the node's
+ *  point, at its full widths (the part of its text it starts at, else 0), down to the bus
+ *  under the deeper of its two ends, `otherDepth` the other end's depth. */
+interface Leg {
+  dx: number
+  otherDepth: number
+}
+
+/** How far below the lower end's words a square connector's level stretch runs, at
+ *  the least, px: as `defaultElbowBusPoint` and `SQUARE_CLEARANCE` in render/geometry.ts. */
+const LEG_BELOW = 30
+
+/** The upright stretches of the square and rounded connectors (user's request,
+ *  2026-12-26): each end has one, going down from its words to the level stretch. The
+ *  layout keeps them clear of words and branches as it keeps a branch, so that a connector
+ *  between I and John in [I [vP John [v' wondered-v …]]] does not run down through
+ *  "wondered-v": the branches of vP spread out instead. */
+function squareLegs(tree: TreeNode, lineStyles: Map<string, LineStyleSpec>, opts: LayoutOptions): Map<string, Leg[]> {
+  const legs = new Map<string, Leg[]>()
+  if (tree.sentence) return legs
+  const byPath = new Map<string, TreeNode>()
+  const visit = (n: TreeNode) => {
+    byPath.set(n.path, n)
+    n.children.forEach(visit)
+  }
+  visit(tree)
+  // Depth within its own tree (a set's trees start at depth 0 each).
+  const depthOf = (path: string) => path.split('-').length - (tree.rows ? 2 : 1)
+  for (const c of detectConnectors(tree)) {
+    const { shape } = resolveLineStyle(c.tag, lineStyles, opts.branchWidthPt)
+    if (shape !== 'square' && shape !== 'rounded') continue
+    const ends = [
+      { path: c.fromPath, anchor: c.fromAnchor, occurrence: c.fromOccurrence, other: c.toPath },
+      { path: c.toPath, anchor: c.toAnchor, occurrence: c.toOccurrence, other: c.fromPath },
+    ]
+    for (const e of ends) {
+      const node = byPath.get(e.path)
+      if (!node) continue
+      const dx = e.anchor !== undefined ? partCenter(node.label, e.anchor, e.occurrence ?? 0, opts) : 0
+      if (dx === undefined) continue
+      legs.set(e.path, [...(legs.get(e.path) ?? []), { dx, otherDepth: depthOf(e.other) }])
+    }
+  }
+  return legs
+}
+
+/** The middle of the part of a label named `name` (its `occurrence`-th), from the
+ *  label's point, as drawn (see `namedPart` in render/geometry.ts). */
+function partCenter(segments: LabelSegment[], name: string, occurrence: number, opts: LayoutOptions): number | undefined {
+  const index = segments.flatMap((s, i) => (s.anchor === name ? [i] : []))[occurrence]
+  if (index === undefined) return undefined
+  const { lefts, widths } = placeSegments(segments, opts, !segments.some((s) => s.script === 'math'))
+  const last = Math.min(index + (segments[index].anchorSpan ?? 1), segments.length) - 1
+  return (lefts[index] + lefts[last] + widths[last]) / 2
 }
 
 /** Room between a word and a line, and between two lines, in font sizes. */
@@ -373,6 +437,13 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
       text.box(x - left * k, top + t, x + right * k, top + b)
     } else {
       line.box(x - 0.5 * k, top, x + 0.5 * k, top + 1)
+    }
+    // The upright stretches of square connectors hanging from it, down to their bus.
+    for (const leg of ctx.legs.get(node.path) ?? []) {
+      const from = top + labelBand(node.label, opts)[1]
+      const other = (rowY[leg.otherDepth] ?? rowY[rowY.length - 1]) * scaleY + opts.fontSize * 1.3
+      const lx = x + leg.dx * k
+      line.segment({ x: lx, y: from }, { x: lx, y: Math.max(from, other) + LEG_BELOW }, (ptToPx(opts.branchWidthPt) / 2) * k)
     }
     const start = branchStart(node, top, opts)
     const base = Math.max((rowY[n.depth + 1] ?? rowY[n.depth] + opts.rowHeight) * scaleY, start + 4)
@@ -606,8 +677,9 @@ export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {})
   const opts: LayoutOptions = { ...defaultLayoutOptions, ...options }
   const domains = new Map<string, DomainSpec[]>()
   for (const d of tree.domains ?? []) domains.set(d.path, [...(domains.get(d.path) ?? []), d])
-  if (!tree.rows) return layoutOne(tree, opts, domains)
-  return layoutSet(tree, tree.rows, opts, domains)
+  const legs = opts.lineStyles ? squareLegs(tree, opts.lineStyles, opts) : new Map<string, Leg[]>()
+  if (!tree.rows) return layoutOne(tree, opts, domains, legs)
+  return layoutSet(tree, tree.rows, opts, domains, legs)
 }
 
 /** Room between two trees side by side, and between two rows, in font sizes; a
@@ -619,8 +691,8 @@ const SENTENCE_ROW_GAP = 2.5
 /** Several trees (`TreeNode.rows`), each laid out on its own: those of a row side by
  *  side, their tops level, the rows one under another, centered (a sentence's lines
  *  start at the left). The root stands where the first tree's root is, and is not drawn. */
-function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: Map<string, DomainSpec[]>): LayoutResult {
-  const parts = set.children.map((c) => layoutOne(c, opts, domains))
+function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: Map<string, DomainSpec[]>, legs: Map<string, Leg[]>): LayoutResult {
+  const parts = set.children.map((c) => layoutOne(c, opts, domains, legs))
   const count = Math.max(...rows) + 1
   const rowWidth = Array.from({ length: count }, (_, r) => {
     const inRow = parts.filter((_, i) => rows[i] === r)
@@ -655,9 +727,9 @@ function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: 
   return { root, width, height, nodesByPath }
 }
 
-function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, DomainSpec[]>): LayoutResult {
+function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, DomainSpec[]>, legs: Map<string, Leg[]>): LayoutResult {
   const rowY = computeRowY(tree, opts)
-  const base = { opts, rowY, scaleY: opts.scaleY ?? 1, widen: 1 / Math.min(1, opts.scaleX ?? 1), domains }
+  const base = { opts, rowY, scaleY: opts.scaleY ?? 1, widen: 1 / Math.min(1, opts.scaleX ?? 1), domains, legs }
   const build = (slopes: Map<string, number>) => {
     const ctx: Context = { ...base, slopes, needed: new Map() }
     return { ...buildSubtree(tree, 0, false, ctx), needed: ctx.needed }
