@@ -6,8 +6,9 @@ import { renderMathToSvg } from '../core/mathRender'
 import { DEFAULT_FONT_FAMILY } from '../core/textWidth'
 import type { Connector } from '../core/movement'
 import { branchStyleOf } from '../core/branchStyle'
-import { dashArray, ptToPx, resolveLineStyle, type EndMarker, type LineStyleSpec, type LineType } from '../core/lineStyle'
-import { arrowheadSize, commandsLength, commandsPathData, ellipsePerimeter, pathDrawings, perimeter, runCommands } from './pathGeometry'
+import { dashArray, ptToPx, resolveLineStyle, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
+import { arrowheadSize, isSmallMarker, smallMarkerHalf, commandSamples, commandsLength, commandsPathData, ellipsePerimeter, pathDrawings, perimeter, runCommands, type PathCommand } from './pathGeometry'
+import { doubleLines, doubleRun, ellipseOutline, polylineData, rectOutline, singleTuck, trimPolyline } from './doubleLine'
 import { domainDrawings } from './domainGeometry'
 import { labelLine } from './lineLabel'
 import {
@@ -16,6 +17,7 @@ import {
   roofGeometry,
   branchStartY,
   treeBranches,
+  sharedBranchDrawings,
   curveHandleOffset,
   connectorEnds,
   placeConnectors,
@@ -28,6 +30,7 @@ import {
   type ArrowAdjustments,
   type NodeAdjustment,
   type PlacedConnector,
+  type Point,
 } from './geometry'
 
 export type { Adjustments, NodeAdjustment, ArrowAdjustments, AspectScale } from './geometry'
@@ -42,6 +45,18 @@ function strokeProps(widthPt: number, lineType: LineType, lengthPx?: number, clo
     strokeDasharray: dashArray(lineType, strokeWidth, lengthPx, closed),
     strokeLinecap: lineType === 'dotted' ? ('round' as const) : undefined,
   }
+}
+
+/** The two lines of a double line (see doubleLine.ts), in `stroke`, each `widthPx` wide. */
+function DoubleStroke({ lines, closed = false, stroke, widthPx }: { lines: Point[][]; closed?: boolean; stroke: string; widthPx: number }) {
+  return <path d={lines.map((l) => polylineData(l, closed)).join(' ')} fill="none" stroke={stroke} strokeWidth={widthPx} />
+}
+
+/** A closed outline through `points` in the tree's black: a double line, or a polygon
+ *  stroked as `strokeProps` says. */
+function Outline({ points, widthPt, lineType }: { points: Point[]; widthPt: number; lineType: LineType }) {
+  if (lineType === 'double') return <DoubleStroke lines={doubleLines(points, ptToPx(widthPt), true)} closed stroke="black" widthPx={ptToPx(widthPt)} />
+  return <polygon points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" {...strokeProps(widthPt, lineType, perimeter(points), true)} />
 }
 
 interface TreeCanvasProps {
@@ -275,10 +290,10 @@ function DraggableNode({
       {n.node.isTriangle && (
         <>
           {outline.lineType !== 'none' && (
-            <polygon
-              points={`${pos.x},${t.apexY} ${pos.x - n.width / 2},${t.baseY} ${pos.x + n.width / 2},${t.baseY}`}
-              fill="none"
-              {...strokeProps(outline.widthPt, outline.lineType, perimeter([{ x: pos.x, y: t.apexY }, { x: pos.x - n.width / 2, y: t.baseY }, { x: pos.x + n.width / 2, y: t.baseY }]), true)}
+            <Outline
+              points={[{ x: pos.x, y: t.apexY }, { x: pos.x - n.width / 2, y: t.baseY }, { x: pos.x + n.width / 2, y: t.baseY }]}
+              widthPt={outline.widthPt}
+              lineType={outline.lineType}
             />
           )}
           {n.node.triangleYield && (
@@ -288,7 +303,7 @@ function DraggableNode({
       )}
       {n.node.roof && outline.lineType !== 'none' && (() => {
         const { apex, left, right } = roofGeometry(n, adjustments, opts, scaleX, scaleY)
-        return <polygon points={`${apex.x},${apex.y} ${left.x},${left.y} ${right.x},${right.y}`} fill="none" {...strokeProps(outline.widthPt, outline.lineType, perimeter([apex, left, right]), true)} />
+        return <Outline points={[apex, left, right]} widthPt={outline.widthPt} lineType={outline.lineType} />
       })()}
     </g>
   )
@@ -323,7 +338,8 @@ function TreeNodeSvg({
         scaleY={scaleY}
       />
 
-      {n.children.map((child) => (
+      {/* A child written `=name` draws nothing and cannot be dragged: it is not there. */}
+      {n.children.filter((child) => !child.node.shared).map((child) => (
         <TreeNodeSvg
           key={child.node.path}
           n={child}
@@ -348,16 +364,19 @@ interface MarkerUse {
 /** The id of the SVG marker drawing `kind` in `color` on a line `widthPx` wide (see
  *  `MarkerDefs`): an arrowhead's size depends on the width, so it is part of the id. */
 function markerId({ kind, color, widthPx }: MarkerUse): string {
-  return kind === 'arrow' ? `dendrograph-${kind}-${color}-${Math.round(widthPx * 100)}` : `dendrograph-${kind}-${color}`
+  return `dendrograph-${kind}-${color}-${Math.round(widthPx * 100)}`
 }
+
+/** A wedge (➤) in a marker's 10 × 10 box: an arrowhead with its back cut in by 3/10. */
+const WEDGE_PATH = 'M 0 0 L 10 5 L 0 10 L 3 5 z'
 
 function markerUrl(kind: EndMarker, color: string, widthPx: number): string | undefined {
   return kind === 'none' ? undefined : `url(#${markerId({ kind, color, widthPx })})`
 }
 
-/** The end markers the figure uses, each in each color (and, for arrowheads, line width)
- *  it is drawn in. An arrowhead is `arrowheadSize` across, in px; a circle or square is
- *  sized by the line's width (SVG's default marker units). */
+/** The end markers the figure uses, each in each color and line width it is drawn in.
+ *  An arrowhead or a wedge is `arrowheadSize` across, in px; a circle, square or diamond
+ *  is `smallMarkerHalf` × 2 along the line. */
 function MarkerDefs({ markers }: { markers: MarkerUse[] }) {
   const seen = new Set<string>()
   const unique = markers.filter((m) => m.kind !== 'none' && !seen.has(markerId(m)) && seen.add(markerId(m)))
@@ -367,17 +386,25 @@ function MarkerDefs({ markers }: { markers: MarkerUse[] }) {
       {unique.map((m) => {
         const { kind, color } = m
         const fill = `#${color}`
-        if (kind === 'arrow') {
+        if (kind === 'arrow' || kind === 'wedge') {
           const size = arrowheadSize(m.widthPx)
           return (
             <marker key={markerId(m)} id={markerId(m)} viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth={size} markerHeight={size} orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill={fill} />
+              <path d={kind === 'arrow' ? 'M 0 0 L 10 5 L 0 10 z' : WEDGE_PATH} fill={fill} />
             </marker>
           )
         }
+        if (!isSmallMarker(kind)) return null
+        const size = smallMarkerHalf(kind, m.widthPx) * 2
         return (
-          <marker key={markerId(m)} id={markerId(m)} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse">
-            {kind === 'circle' ? <circle cx="5" cy="5" r="5" fill={fill} /> : <rect x="0" y="0" width="10" height="10" fill={fill} />}
+          <marker key={markerId(m)} id={markerId(m)} viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth={size} markerHeight={size} orient="auto-start-reverse">
+            {kind === 'circle' ? (
+              <circle cx="5" cy="5" r="5" fill={fill} />
+            ) : kind === 'square' ? (
+              <rect x="0" y="0" width="10" height="10" fill={fill} />
+            ) : (
+              <path d="M 10 5 L 5 0 L 0 5 L 5 10 z" fill={fill} />
+            )}
           </marker>
         )
       })}
@@ -406,6 +433,16 @@ function DomainsLayer({
       {drawings.map((d, i) => {
         const { fill, line } = d.spec
         const around = d.kind === 'polygon' ? perimeter(d.points) : d.kind === 'rect' ? 2 * (d.box.w + d.box.h) : ellipsePerimeter(d.box.w / 2, d.box.h / 2)
+        if (line?.lineType === 'double') {
+          // The fill alone, then the outline's two lines over it.
+          const points = d.kind === 'polygon' ? d.points : d.kind === 'rect' ? rectOutline(d.box, d.radius) : ellipseOutline(d.box)
+          return (
+            <g key={i}>
+              {fill && <polygon points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill={`#${fill}`} />}
+              <DoubleStroke lines={doubleLines(points, ptToPx(line.widthPt), true)} closed stroke={`#${line.color}`} widthPx={ptToPx(line.widthPt)} />
+            </g>
+          )
+        }
         const look = {
           fill: fill ? `#${fill}` : 'none',
           ...(line ? strokeProps(line.widthPt, line.lineType, around, true) : {}),
@@ -446,17 +483,13 @@ function PathsLayer({
         return (
           <g key={i}>
             {lined.runs.map((run, j) => (
-              <path
+              <LineRun
                 key={j}
-                d={commandsPathData(run)}
-                fill="none"
-                stroke={`#${spec.color}`}
-                strokeWidth={widthPx}
-                strokeDasharray={dashArray(spec.lineType, widthPx, commandsLength(run))}
-                strokeLinecap={spec.lineType === 'dotted' ? 'round' : undefined}
-                strokeLinejoin="round"
-                markerStart={j === 0 ? markerUrl(spec.headFrom, spec.color, widthPx) : undefined}
-                markerEnd={j === lined.runs.length - 1 ? markerUrl(spec.headTo, spec.color, widthPx) : undefined}
+                run={run}
+                look={{ ...spec, widthPx }}
+                headFrom={j === 0 ? spec.headFrom : 'none'}
+                headTo={j === lined.runs.length - 1 ? spec.headTo : 'none'}
+                round
               />
             ))}
             {lined.label && <LabelText segments={lined.label.segments} x={lined.label.center.x} y={lined.label.baselineY} fontSize={options.fontSize} opts={options} />}
@@ -465,6 +498,56 @@ function PathsLayer({
       })}
     </g>
   )
+}
+
+/** One run of a movement arrow or a `\path` line, with the markers at its ends. A double
+ *  line is its two lines, and the markers go on an unstroked copy of the run. */
+function LineRun({
+  run,
+  look,
+  headFrom,
+  headTo,
+  round = false,
+}: {
+  run: PathCommand[]
+  look: { color: string; widthPx: number; lineType: PathLineType }
+  headFrom: EndMarker
+  headTo: EndMarker
+  /** Round corners (a `\path` line's). */
+  round?: boolean
+}) {
+  const { color, widthPx, lineType } = look
+  const markers = { markerStart: markerUrl(headFrom, color, widthPx), markerEnd: markerUrl(headTo, color, widthPx) }
+  if (lineType === 'double') {
+    return (
+      <>
+        <DoubleStroke lines={doubleRun(run, widthPx, headFrom, headTo)} stroke={`#${color}`} widthPx={widthPx} />
+        <path d={commandsPathData(run)} fill="none" stroke="none" {...markers} />
+      </>
+    )
+  }
+  const tuckFrom = singleTuck(headFrom, widthPx)
+  const tuckTo = singleTuck(headTo, widthPx)
+  const stroke = {
+    fill: 'none',
+    stroke: `#${color}`,
+    strokeWidth: widthPx,
+    strokeDasharray: dashArray(lineType, widthPx, commandsLength(run)),
+    strokeLinecap: lineType === 'dotted' ? ('round' as const) : undefined,
+    strokeLinejoin: round ? ('round' as const) : undefined,
+  }
+  if (tuckFrom > 0 || tuckTo > 0) {
+    // The line stops inside the arrowhead (see `singleTuck`); the markers go on the whole run.
+    const pts = trimPolyline(commandSamples(run, 64), tuckFrom, tuckTo)
+    const length = pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0)
+    return (
+      <>
+        <path d={polylineData(pts)} {...stroke} strokeDasharray={dashArray(lineType, widthPx, length)} />
+        <path d={commandsPathData(run)} fill="none" stroke="none" {...markers} />
+      </>
+    )
+  }
+  return <path d={commandsPathData(run)} {...stroke} {...markers} />
 }
 
 function ConnectorPath({
@@ -546,16 +629,12 @@ function ConnectorPath({
   return (
     <g onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}>
       {lined.runs.map((run, j) => (
-        <path
+        <LineRun
           key={j}
-          d={commandsPathData(run)}
-          fill="none"
-          stroke={`#${resolved.color}`}
-          strokeWidth={resolved.widthPx}
-          strokeDasharray={dashArray(resolved.lineType, resolved.widthPx, commandsLength(run))}
-          strokeLinecap={resolved.lineType === 'dotted' ? 'round' : undefined}
-          markerStart={j === 0 ? markerUrl(resolved.headFrom, resolved.color, resolved.widthPx) : undefined}
-          markerEnd={j === lined.runs.length - 1 ? markerUrl(resolved.headTo, resolved.color, resolved.widthPx) : undefined}
+          run={run}
+          look={resolved}
+          headFrom={j === 0 ? resolved.headFrom : 'none'}
+          headTo={j === lined.runs.length - 1 ? resolved.headTo : 'none'}
         />
       ))}
       {lined.label && <LabelText segments={lined.label.segments} x={lined.label.center.x} y={lined.label.baselineY} fontSize={options.fontSize} opts={options} />}
@@ -699,6 +778,10 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
         {treeBranches(layout, adjustments, options).map(({ from, to, widthPt, lineType }) => {
           const start = resolvePos(from, adjustments, scaleX, scaleY)
           const end = resolvePos(to, adjustments, scaleX, scaleY)
+          if (lineType === 'double') {
+            const top = { x: start.x, y: branchStartY(from, start.y, options) }
+            return <DoubleStroke key={to.node.path} lines={doubleLines([top, end], ptToPx(widthPt), false)} stroke="black" widthPx={ptToPx(widthPt)} />
+          }
           return (
             <line
               key={to.node.path}
@@ -710,6 +793,14 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
             />
           )
         })}
+        {/* Branches to nodes written elsewhere (`=name`). */}
+        {sharedBranchDrawings(layout, adjustments, options, scaleX, scaleY).map(({ slot, commands, widthPt, lineType }) =>
+          lineType === 'double' ? (
+            <DoubleStroke key={slot.node.path} lines={[...doubleRun(commands, ptToPx(widthPt))]} stroke="black" widthPx={ptToPx(widthPt)} />
+          ) : (
+            <path key={slot.node.path} d={commandsPathData(commands)} fill="none" {...strokeProps(widthPt, lineType, commandsLength(commands))} />
+          ),
+        )}
         <PathsLayer layout={layout} options={options} adjustments={adjustments} scaleX={scaleX} scaleY={scaleY} />
         <TreeNodeSvg
           n={layout.root}

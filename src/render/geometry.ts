@@ -1,12 +1,13 @@
 import { defaultLayoutOptions, dropShift, labelSides, measureLabelHeight, placeSegments, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
-import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle'
-import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
+import { branchLines, branchStyleOf, sharedBranches, type BranchLine, type SharedBranch } from '../core/branchStyle'
+import { ptToPx, resolveLineStyle, strokeHalf, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 import type { LabelSegment } from '../core/treeModel'
-import { arrowheadSize, commandSamples, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { arrowheadSize, isSmallMarker, smallMarkerHalf, commandSamples, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
 import { labelExtentPoints, labelLine, type PlacedLabel } from './lineLabel'
 import { domainDrawings, domainExtentPoints, type DomainDrawing } from './domainGeometry'
 import { placeSentenceConnectors } from './sentenceGeometry'
+import { doubleRun, polylineData } from './doubleLine'
 
 export interface NodeAdjustment {
   dx: number
@@ -105,6 +106,79 @@ export interface Point {
   x: number
   y: number
 }
+
+/** A mother's branch to a node written elsewhere (`=name`), ready to draw. */
+export interface SharedBranchDrawing extends SharedBranch {
+  /** From where her branches start to the top of the node, as a branch ends: a straight
+   *  line, or round the outside (see `sharedBranchCommands`). */
+  commands: PathCommand[]
+}
+
+/** The branches to nodes written elsewhere (`=name`), shaped. `startY` is where the
+ *  mother's branches start, given her top (Word starts them a little lower). */
+export function sharedBranchDrawings(
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  scaleX = 1,
+  scaleY = 1,
+  startY: (n: LayoutNode, topY: number) => number = (n, topY) => branchStartY(n, topY, opts),
+): SharedBranchDrawing[] {
+  return sharedBranches(layout.root, layout.nodesByPath, opts.branchWidthPt).map((b) => {
+    const top = resolvePos(b.from, adjustments, scaleX, scaleY)
+    const start = { x: top.x, y: startY(b.from, top.y) }
+    const end = resolvePos(b.to, adjustments, scaleX, scaleY)
+    const slot = resolvePos(b.slot, adjustments, scaleX, scaleY)
+    return { ...b, commands: sharedBranchCommands(start, end, slot, b.around) }
+  })
+}
+
+/** A branch from `start` to `end`. Straight, unless it is to go `around`: then it sets
+ *  out towards `slot`, as her branch there would, swings out on that side and comes down
+ *  onto `end` from the other way, crossing what lies between (user's choice,
+ *  2026-12-26: crossing a branch or two reads better than going round under the tree). */
+export function sharedBranchCommands(start: Point, end: Point, slot: Point, around: boolean): PathCommand[] {
+  if (!around) return [{ op: 'M', to: start }, { op: 'L', to: end }]
+  // Out on the slot's side (the side away from the node when the slot is right under her).
+  let side = Math.sign(slot.x - start.x)
+  if (Math.abs(slot.x - start.x) < 1) side = end.x >= start.x ? -1 : 1
+  const drop = Math.max(1, end.y - start.y)
+  const slope = Math.max(0.2, Math.abs(slot.x - start.x) / Math.max(1, slot.y - start.y))
+  // The first control point straight out along the slot's branch, down to the node's
+  // height: the line leaves her as that branch would and swings wide on that side.
+  const c1 = { x: start.x + side * slope * drop * SHARED_SWING, y: end.y }
+  // It comes in onto the node from that side, a little from above, so that it crosses
+  // only what stands just beside the node (user's choice, 2026-12-26).
+  const into = { x: -side, y: SHARED_DESCENT }
+  const reach = Math.abs(end.x - c1.x) * 0.5
+  const c2 = { x: end.x - into.x * reach, y: end.y - into.y * reach }
+  return [{ op: 'M', to: start }, { op: 'C', c1, c2, to: end }]
+}
+
+/** A branch to a node written elsewhere (`=name`), ready to draw (for dendrograph-core). */
+export interface SharedBranchLine extends SharedBranch {
+  /** SVG path data, from where the mother's branches start to the top of the node. */
+  d: string
+  /** For a double line: its two lines (see `ArrowDrawing.doublePieces`). */
+  doubleD?: string
+}
+
+/** Every branch to a node written elsewhere (`=name`), as Dendrograph draws it with
+ *  nothing dragged (for dendrograph-core). Draw them with the other branches. */
+export function sharedBranchLines(layout: LayoutResult, options: Partial<LayoutOptions> = {}, scaleX = 1, scaleY = 1): SharedBranchLine[] {
+  const opts = { ...defaultLayoutOptions, ...options }
+  return sharedBranchDrawings(layout, {}, opts, scaleX, scaleY).map(({ commands, ...b }) => ({
+    ...b,
+    d: commandsPathData(commands),
+    ...(b.lineType === 'double' && { doubleD: doubleRun(commands, ptToPx(b.widthPt)).map((l) => polylineData(l)).join(' ') }),
+  }))
+}
+
+/** How far the first control point of a branch going round reaches out: this share of
+ *  where the slot's branch, drawn on down to the node's height, would come to. */
+const SHARED_SWING = 0.9
+/** How steeply such a branch comes down onto its node: so much down for each across. */
+const SHARED_DESCENT = 0.35
 
 /** Gap between the lowest terminal under a phrase and a movement arrow's end:
  *  this many px plus `PHRASE_ANCHOR_LINES` lines (user's choice, 2026-12-21). */
@@ -705,8 +779,8 @@ export function placeConnectors(
   })
   // The other lines, as segments with the half width they are drawn with.
   const lineSegments = (points: Point[], half: number) => points.slice(1).map((b, i) => ({ a: points[i], b, half }))
-  const pathLines = pathDrawings(layout, opts, adjustments, scaleX, scaleY).flatMap((p) => p.runs.flatMap((run) => lineSegments(run, p.widthPx / 2)))
-  const connectorLines = (c: PlacedConnector) => lineSegments(routeSamples(c.from, c.to, c.route), c.style.widthPx / 2)
+  const pathLines = pathDrawings(layout, opts, adjustments, scaleX, scaleY).flatMap((p) => p.runs.flatMap((run) => lineSegments(run, strokeHalf(p.widthPx, p.spec.lineType))))
+  const connectorLines = (c: PlacedConnector) => lineSegments(routeSamples(c.from, c.to, c.route), strokeHalf(c.style.widthPx, c.style.lineType))
   for (const i of placed.keys()) {
     for (const which of ['to', 'from'] as const) {
       const c = placed[i]
@@ -763,11 +837,11 @@ export function placeConnectors(
       // A square connector crossing the shaft within an arrowhead's length of the head
       // has its bus moved away from the head until it does not (user's choice,
       // 2026-12-22); one the user has bent stays as it is.
-      if (kind !== 'arrow') continue
+      if (kind !== 'arrow' && kind !== 'wedge') continue
       const head = placed[i]
       const d = towards(head)
       const end = head[which]
-      const shaftHalf = head.style.widthPx / 2
+      const shaftHalf = strokeHalf(head.style.widthPx, head.style.lineType)
       const clearTo = size.behind + arrowheadSize(head.style.widthPx)
       const crossesShaft = (segments: { a: Point; b: Point; half: number }[]) =>
         segments.some((s) => {
@@ -805,11 +879,11 @@ export function placeConnectors(
 /** How far an end marker reaches ahead of the line's end and behind it, and how wide it
  *  is (px), as `MarkerDefs` draws it: an arrow's tip a fifth past the end. */
 function markerSize(kind: Exclude<EndMarker, 'none'>, widthPx: number): { ahead: number; behind: number; width: number } {
-  if (kind === 'arrow') {
+  if (!isSmallMarker(kind)) {
     const s = arrowheadSize(widthPx)
     return { ahead: 0.2 * s, behind: 0.8 * s, width: s * 0.8 }
   }
-  const r = 1.75 * widthPx
+  const r = smallMarkerHalf(kind, widthPx)
   return { ahead: r, behind: r, width: 2 * r }
 }
 
@@ -840,6 +914,10 @@ export function figureExtent(
     e.maxX = Math.max(e.maxX, p.x + m)
     e.minY = Math.min(e.minY, p.y - m)
     e.maxY = Math.max(e.maxY, p.y + m)
+  }
+  // A branch going round to a node written elsewhere may swing out past the tree.
+  for (const b of sharedBranchDrawings(layout, adjustments, opts, scaleX, scaleY)) {
+    for (const p of commandSamples(b.commands, 24)) extend(p, ptToPx(b.widthPt) * 2)
   }
   for (const path of pathDrawings(layout, opts, adjustments, scaleX, scaleY)) {
     const m = margin + path.widthPx * 2
@@ -1041,6 +1119,10 @@ export interface ArrowDrawing {
   style: ResolvedLineStyle
   /** The label written with `label=`, placed. */
   label?: PlacedLabel
+  /** For a double line (`style.lineType` `double`): what to stroke instead of each piece,
+   *  its two lines, stopping under the markers (see doubleLine.ts). The markers still go on
+   *  `pieces`, drawn with `stroke="none"`. */
+  doublePieces?: string[]
 }
 
 /** Every movement arrow of a laid-out tree, shaped and placed as Dendrograph draws it
@@ -1066,7 +1148,8 @@ export function arrowDrawings(
           : commandsPathData(routeCommands(from, to, route))
     const lined = labelLine([routeCommands(from, to, route)], style.label, opts, routeLabelPoint(from, to, route))
     const pieces = style.label?.position === 'on' ? lined.runs.map(commandsPathData) : [d]
-    return { connector, from, to, d, pieces, style, ...(lined.label && { label: lined.label }) }
+    const doublePieces = style.lineType === 'double' ? doublePiecesData(lined.runs, style.widthPx, style.headFrom, style.headTo) : undefined
+    return { connector, from, to, d, pieces, style, ...(lined.label && { label: lined.label }), ...(doublePieces && { doublePieces }) }
   })
 }
 
@@ -1079,6 +1162,17 @@ export interface PathLine {
   pieces: string[]
   widthPx: number
   label?: PlacedLabel
+  /** For a double line: the two lines of each piece, as for `ArrowDrawing.doublePieces`. */
+  doublePieces?: string[]
+}
+
+/** The path data of the two lines of each run of a double line. */
+function doublePiecesData(runs: PathCommand[][], widthPx: number, headFrom: EndMarker, headTo: EndMarker): string[] {
+  return runs.map((run, i) =>
+    doubleRun(run, widthPx, i === 0 ? headFrom : 'none', i === runs.length - 1 ? headTo : 'none')
+      .map((l) => polylineData(l))
+      .join(' '),
+  )
 }
 
 /** Every `\path` line of a laid-out tree, as Dendrograph draws it (for dendrograph-core). */
@@ -1090,7 +1184,8 @@ export function pathLines(layout: LayoutResult, options: Partial<LayoutOptions> 
       spec.label,
       opts,
     )
-    return { spec, pieces: lined.runs.map(commandsPathData), widthPx, ...(lined.label && { label: lined.label }) }
+    const doublePieces = spec.lineType === 'double' ? doublePiecesData(lined.runs, widthPx, spec.headFrom, spec.headTo) : undefined
+    return { spec, pieces: lined.runs.map(commandsPathData), widthPx, ...(lined.label && { label: lined.label }), ...(doublePieces && { doublePieces }) }
   })
 }
 

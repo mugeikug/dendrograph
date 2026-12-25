@@ -264,12 +264,41 @@ export function arrowheadSize(widthPx: number): number {
   return 2 * widthPx + 8 / 3
 }
 
+/** The marks drawn centered on a line's end, smaller than an arrowhead (user's choice,
+ *  2026-12-26): a circle, a square with its sides along and across the line, and a
+ *  diamond with its corners on and beside the line. */
+export type SmallMarker = 'circle' | 'square' | 'diamond'
+
+export function isSmallMarker(kind: EndMarker): kind is SmallMarker {
+  return kind === 'circle' || kind === 'square' || kind === 'diamond'
+}
+
+/** How far a small mark reaches from the line's end along the line (half its length
+ *  there), px: a circle's diameter and a square's side are 0.7 and 0.62 of an arrowhead,
+ *  a diamond's diagonals 0.9, so that the three look about as big as one another. */
+export function smallMarkerHalf(kind: SmallMarker, widthPx: number): number {
+  const s = arrowheadSize(widthPx)
+  return (kind === 'circle' ? 0.7 : kind === 'square' ? 0.62 : 0.9) * s / 2
+}
+
+/** The outline of a small mark at `p`, turned along `dir` (the line's direction out
+ *  through its end), as a polygon (a circle as 24 points). */
+export function smallMarkerOutline(kind: SmallMarker, p: Point, dir: Point, widthPx: number): Point[] {
+  const h = smallMarkerHalf(kind, widthPx)
+  const len = Math.hypot(dir.x, dir.y) || 1
+  const u = { x: dir.x / len, y: dir.y / len }
+  const at = (a: number, b: number) => ({ x: p.x + u.x * a - u.y * b, y: p.y + u.y * a + u.x * b })
+  if (kind === 'square') return [at(h, h), at(h, -h), at(-h, -h), at(-h, h)]
+  if (kind === 'diamond') return [at(h, 0), at(0, -h), at(-h, 0), at(0, h)]
+  return Array.from({ length: 24 }, (_, i) => at(h * Math.cos((i * Math.PI) / 12), h * Math.sin((i * Math.PI) / 12)))
+}
+
 /** How far past a line's end its marker reaches (see the markers in TreeCanvas: an
- *  arrowhead's tip is a fifth of its length past the end, a circle or square is
+ *  arrowhead's or a wedge's tip is a fifth of its length past the end, a small mark is
  *  centered on it), plus 1px of air. */
 export function markerReach(kind: EndMarker, widthPx: number): number {
   if (kind === 'none') return 0
-  return (kind === 'arrow' ? 0.2 * arrowheadSize(widthPx) : 1.75 * widthPx) + 1
+  return (isSmallMarker(kind) ? smallMarkerHalf(kind, widthPx) : 0.2 * arrowheadSize(widthPx)) + 1
 }
 
 /** Moves the end `run[i]` back along the line towards `run[i + step]` by `by`. */

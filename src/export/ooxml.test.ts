@@ -5,6 +5,7 @@ import { approximateMeasureText } from '../core/textWidth'
 import { renderMathToSvg } from '../core/mathRender'
 import { detectConnectors } from '../core/movement'
 import { buildTreeShapes, layoutToOoxml } from './ooxml'
+import { arrowheadSize, smallMarkerHalf } from '../render/pathGeometry'
 
 const opts = { ...defaultLayoutOptions, measureText: approximateMeasureText, measureMath: renderMathToSvg }
 
@@ -292,12 +293,19 @@ describe('\\path in Word', () => {
     expect(countOccurrences(xml, '<a:tailEnd type="triangle"')).toBe(1)
   })
 
-  it('draws square markers as filled squares, and circles as Word line ends', () => {
-    const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{b}{a}\n\\linestyle[from=square]{b}{a}')
+  it('draws circles, squares and diamonds as filled shapes, and a wedge as Word\'s stealth end', () => {
+    const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{b}{a}\n\\linestyle[from=diamond, to=wedge]{b}{a}')
     const layout = layoutTree(doc.tree, opts)
     const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
-    expect(countOccurrences(xml, '<a:headEnd type="oval"')).toBe(1)
-    expect(countOccurrences(xml, 'stroke="0"')).toBe(2)
-    expect(countOccurrences(xml, '<a:close/>')).toBe(2)
+    expect(countOccurrences(xml, '<a:headEnd type="oval"')).toBe(0)
+    expect(countOccurrences(xml, '<a:tailEnd type="stealth"')).toBe(1)
+    expect(countOccurrences(xml, 'stroke="0"')).toBe(3)
+    expect(countOccurrences(xml, '<a:close/>')).toBe(3)
+  })
+
+  it('makes the small marks smaller than an arrowhead, at every width', () => {
+    for (const w of [0.5, 1.33, 4]) {
+      for (const kind of ['circle', 'square', 'diamond'] as const) expect(smallMarkerHalf(kind, w) * 2).toBeLessThan(arrowheadSize(w))
+    }
   })
 })

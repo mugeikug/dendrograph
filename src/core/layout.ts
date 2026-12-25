@@ -219,6 +219,8 @@ function labelRoom(segments: LabelSegment[], opts: LayoutOptions): { left: numbe
 
 /** A label's width, as `LayoutNode.width`: as wide on both sides as on its wider one. */
 function measureLabelWidth(node: TreeNode, opts: LayoutOptions): number {
+  // A child written `=name` takes the room of the named node's label (see `TreeNode.shared`).
+  if (node.shared) return 2 * Math.max(...Object.values(labelRoom(node.shared.label, opts)))
   // An unlabeled node is just a junction point -- it shouldn't reserve label-sized
   // room; its footprint is whatever its children actually need.
   if (node.label.length === 0) return 0
@@ -356,6 +358,15 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
   const { opts, rowY, scaleY, widen: k } = ctx
   {
     const { node, localX: x, top } = n
+    if (node.shared) {
+      // Nothing is drawn there, but it is kept clear as that label would be, so that
+      // the mother's branches keep the angle and length they would have over it (user's
+      // choice, 2026-12-26).
+      const half = (n.width / 2) * k
+      const [t, b] = labelBand(node.shared.label, opts)
+      text.box(x - half, top + t, x + half, top + b)
+      return
+    }
     if (node.label.length > 0) {
       const { left, right } = labelRoom(node.label, opts)
       const [t, b] = labelBand(node.label, opts)
@@ -377,7 +388,8 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
     } else {
       n.children.forEach((c, i) => {
         const style = node.branchStyles?.[i]
-        if (style?.lineType === 'none') return
+        // The branch to a node written elsewhere (`=name`) goes there, across the tree.
+        if (style?.lineType === 'none' || c.node.shared) return
         line.segment({ x, y: start }, { x: c.localX, y: c.top }, (ptToPx(style?.widthPt ?? opts.branchWidthPt) / 2) * k)
       })
     }
@@ -394,6 +406,7 @@ function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Out
   const box = (x1: number, y1: number, x2: number, y2: number) =>
     points.push({ x: x1 - padX, y: y1 - pad }, { x: x2 + padX, y: y1 - pad }, { x: x2 + padX, y: y2 + pad }, { x: x1 - padX, y: y2 + pad })
   const visit = (n: LocalNode) => {
+    if (n.node.shared) return
     if (n.node.label.length > 0) {
       const { left, right } = labelSides(n.node.label, opts)
       const bottom = Math.max(n.top + opts.fontSize * 1.25, n.top + measureLabelHeight(n.node, opts))

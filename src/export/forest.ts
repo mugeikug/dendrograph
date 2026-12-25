@@ -54,6 +54,7 @@ function edgeOptions(parent: TreeNode, index: number): string {
   if (!style) return ''
   if (style.lineType === 'none') return ', no edge'
   const parts = [
+    // TikZ knows dashed, dotted and double by these names.
     style.lineType && style.lineType !== 'solid' ? style.lineType : '',
     style.widthPt !== undefined ? `line width=${style.widthPt}pt` : '',
   ].filter(Boolean)
@@ -81,8 +82,11 @@ function nodeToForest(node: TreeNode, indent: string, options = ''): string {
     const children = node.children.map((c) => nodeToForest(c, `${indent}  `, ', no edge')).join('\n')
     return `${indent}[${label}${roof}\n${children}\n${indent}]`
   }
-  const children = node.children.map((c, i) => nodeToForest(c, `${indent}  `, edgeOptions(node, i))).join('\n')
-  return `${indent}[${label}\n${children}\n${indent}]`
+  // A child written `=name` is left out: forest has no branch to a node under another
+  // mother (user's choice, 2026-12-26).
+  const kept = node.children.flatMap((c, i) => (c.shared ? [] : [nodeToForest(c, `${indent}  `, edgeOptions(node, i))]))
+  if (kept.length === 0) return `${indent}[${label}]`
+  return `${indent}[${label}\n${kept.join('\n')}\n${indent}]`
 }
 
 export interface ForestExportOptions {

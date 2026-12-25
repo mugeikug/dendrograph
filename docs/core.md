@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.7.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.8.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -117,6 +117,22 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 }
 ```
 
+v0.8.0 から `lineType` に `double`（二重線）が加わりました。描き方は下の「二重線」を見てください。
+
+### 2つの節点が同じ要素を支配するとき（`=名前`。v0.8.0 から）
+
+`[S John [VP_1 wrote =x] and [VP_2 played [NP~x a scherzo]]]` のように、子の位置に `=名前` と書くと、その親は `~名前` の付いた節点（ここでは NP）も子に持ちます。`=` を語として書くときは `\=` です（単独の `=` はそのまま語になります）。
+
+- 読み取ると、`=名前` の位置には葉の節点ができ、`shared: { name, path, label }` が付きます（`path` と `label` は `~名前` の節点のもの）。配置ではこの葉が場所だけを取り、ラベルは描きません（`TreeNode` を自分で描くときは `shared` のある節点を飛ばしてください）。
+- `branchLines` はこの葉への枝を返しません。代わりに `sharedBranchLines(layout, options?, scaleX?, scaleY?)` が、親から `~名前` の節点への線を `{ from, slot, to, widthPt, lineType, around, d, doubleD? }` の配列で返します。`d` は SVG のパスデータ、`doubleD` は二重線のときの2本の線です（描き方は `doublePieces` と同じ）。`around` が `true` のときは、相手が親自身の子の下にあるので曲線になります。普通の枝と同じ太さ・線種で、枝と一緒に描いてください。
+- `~名前` がない、または相手が親自身かその上の節点のときは、読み取りでエラーになります。
+
+```js
+for (const { d, widthPt } of sharedBranchLines(layout, { measureText })) {
+  // <path d={d} fill="none" stroke-width={widthPt * 4 / 3} />
+}
+```
+
 ### `detectConnectors(tree)`
 
 同じ `~tag` の付いた節点を結ぶ移動の矢印を、`{ id, fromPath, toPath, tag }` の配列で返します。`fromPath` が痕跡（矢印の始点）、`toPath` が移動先です。`\linestyle[...]{終点}{始点}` で引く線も含みます（v0.4.0 から）。語の一部が端のときは `fromAnchor` / `toAnchor` にその名前が入ります。
@@ -133,24 +149,36 @@ for (const { from, to, widthPt, lineType } of branchLines(root, branchWidthPt)) 
 | `pieces` | 実際に描く線（v0.4.0 から）。ふつうは `[d]`。ラベルを線の上に置く（`labelpos=on`）ときは、ラベルの両側の2本 |
 | `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType, color, label? }`。`\linestyle` があればそれ、無ければ既定値。`color` は `"ff0000"` のような16進6桁 |
 | `label` | ラベルを置く位置（v0.4.0 から。下の「線のラベル」） |
+| `doublePieces` | 二重線（`style.lineType` が `double`）のときだけ（v0.8.0 から）。`pieces` の各線の代わりに描く2本の線のパスデータ。下の「二重線」 |
 
 - `options` は `layoutTree` に渡したものと同じものを渡してください（`measureText` や `fontSize` で終点の位置が変わります）。`\linestyle` を使うときは、`parseDocument` の `lineStyles` と、枝の太さを `options.branchWidthPt` に渡します。
 - `scaleX` / `scaleY` は縦横の比率（`\treesize`）です。
 - 終点は移動した句の真ん中の下です。その線が語にかかるときは、左右のうち近い方の語と語のすきまに移ります（v0.4.1 から。それまでは常に左）。ほかの矢印や `\path` の線が端の印にかかるときは、その端を語の方へ（最大1行分）上げ、線が印ではなく軸と交わるようにします（v0.4.1 から）。それでも別の矢印の折れ線（`shape=square`）が矢印の頭の近く（頭の長さ以内）で軸と交わるときは、その折れ線の横の部分を頭から遠ざけます（v0.4.2 から）。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
-- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。矢印の頭は、一辺が「線の太さ（px）× 2 + 8/3」px（v0.4.2 から。v0.4.1 では × 3 + 4）で、線の太さの2乗では大きくなりません（`markerUnits="userSpaceOnUse"`。下の 5.33 は太さ 1.33px（1pt）のとき）。circle と square は線の太さに比例します。
+- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。矢印の頭は、一辺が「線の太さ（px）× 2 + 8/3」px（v0.4.2 から。v0.4.1 では × 3 + 4）で、線の太さの2乗では大きくなりません（`markerUnits="userSpaceOnUse"`。下の 5.33 は太さ 1.33px（1pt）のとき。`arrowheadSize(widthPx)` でも求められます）。
+
+v0.8.0 から、印は `arrow` / `wedge`（楔形 ➤。arrow と同じ大きさ）/ `none` / `circle` / `square` / `diamond`（菱形）の6種類です。circle・square・diamond は線の端を中心に置く小さめの印で、線の向きに沿う長さは `smallMarkerHalf(kind, widthPx) * 2` px です（矢印の頭の 0.7・0.62・0.9 倍。v0.7.0 までは circle・square が線の太さ × 3.5 でした）。
 
 ```html
-<!-- arrow -->
+<!-- arrow（wedge は path の d を "M 0 0 L 10 5 L 0 10 L 3 5 z" に） -->
 <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse"
         markerWidth="5.33" markerHeight="5.33" orient="auto-start-reverse">
   <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000" />
 </marker>
-<!-- circle（square は circle の代わりに <rect x="0" y="0" width="10" height="10" fill="#000000" />） -->
-<marker id="m-circle" viewBox="0 0 10 10" refX="5" refY="5"
-        markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse">
+<!-- circle（markerWidth/Height は smallMarkerHalf('circle', 1.33) * 2 = 3.73。
+     square は <rect x="0" y="0" width="10" height="10" />、diamond は <path d="M 10 5 L 5 0 L 0 5 L 5 10 z" />） -->
+<marker id="m-circle" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse"
+        markerWidth="3.73" markerHeight="3.73" orient="auto-start-reverse">
   <circle cx="5" cy="5" r="5" fill="#000000" />
 </marker>
 ```
+
+- 太い線では、線が矢印の頭の先の横からはみ出すことがあります。Dendrograph 本体は v0.8.0 から、線を arrow の頭なら頭の長さの半分、wedge なら 0.4 だけ手前で止め、印は元の線に付けています（`stroke="none"` の写しの線）。
+
+**二重線**（v0.8.0 から。`type=double`）: 2本の線と、その間のすきまが、それぞれ線の太さになります（全体で太さの3倍）。
+
+- 矢印と `\path`: `doublePieces` の各パスデータを、線の太さ・線の色で `fill="none"` にして描きます（2本の線は、arrow・wedge の頭の下で止まっています）。印は `pieces` の方に付け、その線は `stroke="none"` にします。
+- 枝・三角形・`\domain` の枠線: `doubleLinePath(points, widthPx, closed)` が2本の線のパスデータを返します。枝は `[上端, 下端]`、三角形は3つの角を `closed = true` で渡します。`\domain` の `rect`・`ellipse` は、`rectOutline(box, radius)`・`ellipseOutline(box)` で角の点にしてから渡します。塗りは元の図形で、枠線なしで描きます。
+- `dashArray` は二重線には何も返しません。
 
 ```js
 const { tree, lineStyles, branchWidthPt = 1 } = parseDocument(source)
@@ -167,7 +195,7 @@ for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options
 
 ### `pathLines(layout, options?, scaleX?, scaleY?)`
 
-`\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, label? }` です。
+`\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, label?, doublePieces? }` です（`doublePieces` は二重線のときだけ。`arrowDrawings` と同じ）。
 
 - `pieces`: SVG パスデータの配列。ラベルのある節点や `labelpos=on` のラベルで線が切れるので、複数になります。波線（`wavy`）もこの中で波になっています。
 - `spec`: `{ fromPath, toPath, headFrom, headTo, lineType, color, … }`。`headTo` の既定は v0.4.1 から `arrow`（`\linestyle` と同じく、終点に矢印・始点は無し）。`stroke` は `#${spec.color}`、破線は `dashArray(spec.lineType, widthPx, 長さ)` です（長さは各 `pieces` の線ごと）。印は `arrowDrawings` と同じく、最初の線の `marker-start` と最後の線の `marker-end` に付けます。

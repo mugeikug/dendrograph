@@ -66,6 +66,18 @@ export interface TreeNode {
   /** Only on the root of a sentence (`parseSentence`): no tree, only this node's label,
    *  a line of words with lines drawn under or over them between its named parts. */
   sentence?: boolean
+  /** A child written `=name` (multidominance, user's request 2026-12-26): it stands for
+   *  the node named `~name`, which hangs under another mother. Nothing is drawn here;
+   *  this child's mother has a branch to that node instead, straight, or round the
+   *  outside when that node is under one of her other children. It is laid out as if
+   *  that node's label were here, so that the mother sits where she would over it.
+   *  `path` and `label` are the named node's, filled in once the whole tree is read. */
+  shared?: { name: string; path: string; label: LabelSegment[] }
+}
+
+/** Whether a node is a child written `=name` (see `TreeNode.shared`). */
+export function isSharedSlot(node: TreeNode): boolean {
+  return node.shared !== undefined
 }
 
 export function isTerminal(node: TreeNode): boolean {

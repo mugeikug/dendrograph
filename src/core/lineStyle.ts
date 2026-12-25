@@ -11,8 +11,19 @@ export interface LineLabel {
   segments: LabelSegment[]
   position: 'above' | 'below' | 'on'
 }
-export type EndMarker = 'arrow' | 'none' | 'circle' | 'square'
-export type LineType = 'solid' | 'dashed' | 'dotted'
+/** `wedge`: an arrowhead with its back cut in (➤), as big as `arrow`; `circle`,
+ *  `square` and `diamond` are smaller marks centered on the line's end. */
+export type EndMarker = 'arrow' | 'wedge' | 'none' | 'circle' | 'square' | 'diamond'
+/** `double`: two lines, each as wide as the line's width, with a gap as wide between
+ *  them (user's request, 2026-12-26; see `DOUBLE_SPAN`). */
+export type LineType = 'solid' | 'dashed' | 'dotted' | 'double'
+/** How many line widths a double line spans across: line, gap, line. */
+export const DOUBLE_SPAN = 3
+
+/** Half of what a line `widthPx` wide covers across, px. */
+export function strokeHalf(widthPx: number, lineType: PathLineType | 'none'): number {
+  return ((lineType === 'double' ? DOUBLE_SPAN : 1) * widthPx) / 2
+}
 /** Line types a `\path` may use: a wavy line as well. */
 export type PathLineType = LineType | 'wavy'
 
@@ -101,13 +112,13 @@ export function dashArray(lineType: PathLineType, widthPx: number, lengthPx?: nu
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000
 
-/** The dash and gap (px) of a dashed or dotted line; undefined for a solid or wavy one.
+/** The dash and gap (px) of a dashed or dotted line; undefined for a solid, wavy or double one.
  *  Given the line's length, the pattern is stretched or squeezed a little so that the
  *  line starts and ends with a dash (or a dot) and shows at least 3 dashes or 4 dots,
  *  however short it is (user's choice, 2026-12-22); a closed outline repeats it a whole
  *  number of times instead. */
 export function dashPattern(lineType: PathLineType, widthPx: number, lengthPx?: number, closed = false): { dash: number; gap: number } | undefined {
-  if (lineType === 'solid' || lineType === 'wavy') return undefined
+  if (lineType === 'solid' || lineType === 'wavy' || lineType === 'double') return undefined
   const dash = lineType === 'dashed' ? 4 * widthPx : 0
   const gap = 2.5 * widthPx
   if (lengthPx === undefined || !(lengthPx > 0) || !(gap > 0)) return { dash, gap }

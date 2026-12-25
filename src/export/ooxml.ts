@@ -5,14 +5,16 @@ import type { LabelFont } from '../core/fontStyle'
 import type { Connector } from '../core/movement'
 import { branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { dashPattern, ptToPx, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
-import { commandPoints, commandsLength, ellipsePerimeter, pathDrawings, perimeter, runCommands, type PathCommand } from '../render/pathGeometry'
+import { commandPoints, commandsLength, ellipsePerimeter, isSmallMarker, pathDrawings, perimeter, runCommands, smallMarkerOutline, type PathCommand } from '../render/pathGeometry'
 import { domainDrawings } from '../render/domainGeometry'
+import { doubleLines, doubleRun, ellipseOutline, headOutline, rectOutline } from '../render/doubleLine'
 import { labelLine, type PlacedLabel } from '../render/lineLabel'
 import {
   nodeGeometry,
   triangleGeometry,
   roofGeometry,
   treeBranches,
+  sharedBranchDrawings,
   routeCommands,
   routeLabelPoint,
   placeConnectors,
@@ -123,7 +125,7 @@ export type ShapeSpec =
       lineType: LineType
       /** 6 hex digits. */
       color: string
-      /** Square end markers, drawn as filled squares (Word's line ends have no square). */
+      /** Circle, square and diamond end marks, drawn as filled polygons (see `endMarks`). */
       squares: Point[][]
     }
   | {
@@ -178,26 +180,21 @@ function dashXml(lineType: PathLineType, widthEmu: number, lengthEmu: number, cl
   return `<a:custDash><a:ds d="${pct(p.dash)}" sp="${pct(p.gap)}"/></a:custDash>`
 }
 
-/** A line end in Word: an arrowhead or a dot. A square has no line end of its own and is
- *  drawn as a filled square instead (see `squareMarker`). */
+/** A line end in Word: an arrowhead (`triangle`) or a wedge (`stealth`, Word's ➤). A
+ *  circle, square or diamond is drawn as a filled shape instead, the size of the SVG one
+ *  (see `endMarks`). */
 function lineEndXml(tag: 'headEnd' | 'tailEnd', kind: EndMarker): string {
-  const type = kind === 'arrow' ? 'triangle' : kind === 'circle' ? 'oval' : 'none'
+  const type = kind === 'arrow' ? 'triangle' : kind === 'wedge' ? 'stealth' : 'none'
   return `<a:${tag} type="${type}"${type === 'none' ? '' : ' w="med" len="med"'}/>`
 }
 
-/** The corners of a square end marker at `p`, turned along `dir` (px), the size of the
- *  SVG one (3.5 line widths). */
-export function squareMarker(p: Point, dir: Point, widthPx: number): Point[] {
-  const h = 1.75 * widthPx
-  const len = Math.hypot(dir.x, dir.y) || 1
-  const u = { x: (dir.x / len) * h, y: (dir.y / len) * h }
-  const v = { x: -u.y, y: u.x }
-  return [
-    { x: p.x + u.x + v.x, y: p.y + u.y + v.y },
-    { x: p.x + u.x - v.x, y: p.y + u.y - v.y },
-    { x: p.x - u.x - v.x, y: p.y - u.y - v.y },
-    { x: p.x - u.x + v.x, y: p.y - u.y + v.y },
-  ]
+/** The filled marks (px) at the ends of a line whose ends point out along `fromDir` and
+ *  `toDir`: a polygon for each circle, square or diamond. */
+export function endMarks(headFrom: EndMarker, from: Point, fromDir: Point, headTo: EndMarker, to: Point, toDir: Point, widthPx: number): Point[][] {
+  const marks: Point[][] = []
+  if (isSmallMarker(headFrom)) marks.push(smallMarkerOutline(headFrom, from, fromDir, widthPx))
+  if (isSmallMarker(headTo)) marks.push(smallMarkerOutline(headTo, to, toDir, widthPx))
+  return marks
 }
 
 /** A `custGeom` line from path commands (EMU), with filled squares for square markers:
@@ -486,6 +483,45 @@ export function buildTreeShapes(
   const emuPoint = (p: { x: number; y: number }) => ({ x: emuX(p.x), y: emuY(p.y) })
 
   const shapes: ShapeSpec[] = []
+  /** A closed polygon through `points` (px), filled or outlined in one solid line. */
+  const pushPolygon = (points: Point[], name: string, look: { fill?: string; line?: { widthPx: number; color: string } }) => {
+    const pts = points.map(emuPoint)
+    const x = Math.min(...pts.map((p) => p.x))
+    const y = Math.min(...pts.map((p) => p.y))
+    shapes.push({
+      kind: 'area',
+      id: nextId++,
+      name,
+      geom: 'polygon',
+      x,
+      y,
+      w: Math.max(1, Math.max(...pts.map((p) => p.x)) - x),
+      h: Math.max(1, Math.max(...pts.map((p) => p.y)) - y),
+      points: pts,
+      ...(look.fill && { fill: look.fill }),
+      ...(look.line && { line: { widthEmu: Math.round(look.line.widthPx * EMU_PER_PX), lineType: 'solid' as const, color: look.line.color } }),
+    })
+  }
+  /** A double outline round `points` (px): its two lines, each a polygon of its own (see
+   *  doubleLine.ts; drawn as real lines, as in the SVG). */
+  const pushDoubleOutline = (points: Point[], widthPx: number, color: string, name: string) => {
+    for (const line of doubleLines(points, widthPx, true)) pushPolygon(line, name, { line: { widthPx, color } })
+  }
+  /** The two lines of a double line (px), as one shape. */
+  const pushDoubleLines = (lines: Point[][], widthPx: number, color: string, name: string, marks: Point[][] = []) => {
+    shapes.push({
+      kind: 'path',
+      id: nextId++,
+      name,
+      commands: lines.flatMap((l) => l.map((p, i): PathCommand => ({ op: i === 0 ? 'M' : 'L', to: emuPoint(p) }))),
+      headFrom: 'none',
+      headTo: 'none',
+      strokeWidthEmu: Math.round(widthPx * EMU_PER_PX),
+      lineType: 'solid',
+      color,
+      squares: marks.map((q) => q.map(emuPoint)),
+    })
+  }
   let nextId = 2 // id 1 is reserved for the outer wp:docPr
 
   /** Where Word's branches start below a node: see the note in `walk`. */
@@ -498,6 +534,13 @@ export function buildTreeShapes(
 
   // `\domain` shapes first, so that they sit behind the tree.
   for (const d of domainDrawings(layout, layoutOptions, adjustments, scaleX, scaleY)) {
+    const line = d.spec.line
+    if (line?.lineType === 'double') {
+      const outline = d.kind === 'polygon' ? d.points : d.kind === 'rect' ? rectOutline(d.box, d.radius) : ellipseOutline(d.box)
+      if (d.spec.fill) pushPolygon(outline, 'Domain', { fill: d.spec.fill })
+      pushDoubleOutline(outline, ptToPx(line.widthPt), line.color, 'Domain')
+      continue
+    }
     const pts = d.kind === 'polygon' ? d.points.map(emuPoint) : []
     const box =
       d.kind === 'polygon'
@@ -537,6 +580,10 @@ export function buildTreeShapes(
 
     for (const { to, widthPt, lineType } of branchesByPath.get(n.node.path) ?? []) {
       const end = resolvePos(to, adjustments, scaleX, scaleY)
+      if (lineType === 'double') {
+        pushDoubleLines(doubleLines([{ x: pos.x, y: edgeStartY }, end], ptToPx(widthPt), false), ptToPx(widthPt), '000000', 'Edge')
+        continue
+      }
       shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emuX(pos.x), y1: emuY(edgeStartY), x2: emuX(end.x), y2: emuY(end.y), strokeWidthEmu: strokeEmu(widthPt), lineType })
     }
 
@@ -562,7 +609,11 @@ export function buildTreeShapes(
     if (n.node.isTriangle) {
       const { baseY } = triangleGeometry(n, pos.y, layoutOptions, scaleY)
       const { widthPt, lineType } = branchStyleOf(n.node, 0, layoutOptions.branchWidthPt)
-      if (lineType !== 'none') shapes.push({
+      if (lineType === 'double') {
+        const apex = { x: pos.x, y: edgeStartY }
+        const base = Math.max(baseY, edgeStartY + 1)
+        pushDoubleOutline([apex, { x: pos.x - n.width / 2, y: base }, { x: pos.x + n.width / 2, y: base }], ptToPx(widthPt), '000000', 'Triangle')
+      } else if (lineType !== 'none') shapes.push({
         kind: 'triangle',
         id: nextId++,
         name: 'Triangle',
@@ -596,6 +647,11 @@ export function buildTreeShapes(
         // The apex where Word's branches start (see the triangle above); the apex need
         // not be over the middle of the base, so it is a polygon, not Word's triangle.
         const { apex, left, right } = roofGeometry(n, adjustments, layoutOptions, scaleX, scaleY, edgeStartY)
+        if (lineType === 'double') {
+          pushDoubleOutline([apex, left, right], ptToPx(widthPt), '000000', 'Triangle')
+          for (const child of n.children) walk(child)
+          return
+        }
         const pts = [apex, left, right].map((p) => ({ x: emuX(p.x), y: emuY(p.y) }))
         const x = Math.min(...pts.map((p) => p.x))
         const y = Math.min(...pts.map((p) => p.y))
@@ -619,6 +675,32 @@ export function buildTreeShapes(
 
   walk(layout.root)
 
+  // Branches to nodes written elsewhere (`=name`), from where Word's branches start.
+  for (const b of sharedBranchDrawings(layout, adjustments, layoutOptions, scaleX, scaleY, wordBranchStart)) {
+    const widthPx = ptToPx(b.widthPt)
+    if (b.lineType === 'double') {
+      pushDoubleLines(doubleRun(b.commands, widthPx), widthPx, '000000', 'Edge')
+      continue
+    }
+    const [a, z] = [b.commands[0].to, b.commands[b.commands.length - 1].to]
+    if (!b.around) {
+      shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emuX(a.x), y1: emuY(a.y), x2: emuX(z.x), y2: emuY(z.y), strokeWidthEmu: strokeEmu(b.widthPt), lineType: b.lineType })
+      continue
+    }
+    shapes.push({
+      kind: 'path',
+      id: nextId++,
+      name: 'Edge',
+      commands: b.commands.map((c) => mapCommand(c, emuPoint)),
+      headFrom: 'none',
+      headTo: 'none',
+      strokeWidthEmu: strokeEmu(b.widthPt),
+      lineType: b.lineType,
+      color: '000000',
+      squares: [],
+    })
+  }
+
   // `\path` lines, alongside Word's own branches.
   /** A line cut into runs (by labels and gaps), each run its own shape: the start
    *  marker on the first, the end marker on the last. */
@@ -627,11 +709,19 @@ export function buildTreeShapes(
       const headFrom = i === 0 ? look.headFrom : 'none'
       const headTo = i === runs.length - 1 ? look.headTo : 'none'
       const pts = run.flatMap(commandPoints)
-      const squares: Point[][] = []
-      if (headFrom === 'square' && pts.length > 1) squares.push(squareMarker(pts[0], { x: pts[0].x - pts[1].x, y: pts[0].y - pts[1].y }, look.widthPx))
-      if (headTo === 'square' && pts.length > 1) {
-        const [a, b] = [pts[pts.length - 2], pts[pts.length - 1]]
-        squares.push(squareMarker(b, { x: b.x - a.x, y: b.y - a.y }, look.widthPx))
+      const n = pts.length
+      const fromDir = n > 1 ? { x: pts[0].x - pts[1].x, y: pts[0].y - pts[1].y } : { x: -1, y: 0 }
+      const toDir = n > 1 ? { x: pts[n - 1].x - pts[n - 2].x, y: pts[n - 1].y - pts[n - 2].y } : { x: 1, y: 0 }
+      const squares = n > 1 ? endMarks(headFrom, pts[0], fromDir, headTo, pts[n - 1], toDir, look.widthPx) : []
+      if (look.lineType === 'double') {
+        // Its two lines, with an arrowhead or a wedge drawn as a filled shape too: Word's
+        // own line ends would sit on each of the two lines.
+        const heads = [
+          ...(headFrom === 'arrow' || headFrom === 'wedge' ? [headOutline(headFrom, pts[0], fromDir, look.widthPx)] : []),
+          ...(headTo === 'arrow' || headTo === 'wedge' ? [headOutline(headTo, pts[n - 1], toDir, look.widthPx)] : []),
+        ]
+        pushDoubleLines(doubleRun(run, look.widthPx, headFrom, headTo), look.widthPx, look.color, name, [...squares, ...heads])
+        return
       }
       shapes.push({
         kind: 'path',
@@ -677,21 +767,19 @@ export function buildTreeShapes(
   for (const { from, to, style: resolved, route } of placeConnectors(connectors, layout, adjustments, layoutOptions, lineStyles, arrowAdjustments, scaleX, scaleY)) {
     const lined = labelLine([routeCommands(from, to, route)], resolved.label, layoutOptions, routeLabelPoint(from, to, route))
     pushLabel(lined.label)
-    if ((lined.label && resolved.label?.position === 'on') || route.shape === 'arc' || (route.shape === 'square' && route.rounded)) {
-      // Cut by its label, or a line in a sentence or with rounded corners: drawn as the
-      // pieces it is made of.
+    if ((lined.label && resolved.label?.position === 'on') || route.shape === 'arc' || (route.shape === 'square' && route.rounded) || resolved.lineType === 'double') {
+      // Cut by its label, or a line in a sentence, with rounded corners or double: drawn
+      // as the pieces it is made of.
       pushRuns(lined.runs, resolved, 'Connector')
       continue
     }
     const segments = route.shape === 'curve' ? curveSegments(from, to, route.curve) : []
     const strokeWidthEmu = Math.round(resolved.widthPx * EMU_PER_PX)
-    // Which way each end points, outwards, for a square marker.
+    // Which way each end points, outwards, for a filled mark.
     const fromDir = route.shape === 'curve' ? { x: from.x - segments[0].c1.x, y: from.y - segments[0].c1.y } : { x: 0, y: from.y - route.handle.y }
     const lastPiece = segments[segments.length - 1]
     const toDir = route.shape === 'curve' ? { x: to.x - lastPiece.c2.x, y: to.y - lastPiece.c2.y } : { x: 0, y: to.y - route.handle.y }
-    const squares: Point[][] = []
-    if (resolved.headFrom === 'square') squares.push(squareMarker(from, fromDir, resolved.widthPx))
-    if (resolved.headTo === 'square') squares.push(squareMarker(to, toDir, resolved.widthPx))
+    const squares = endMarks(resolved.headFrom, from, fromDir, resolved.headTo, to, toDir, resolved.widthPx)
     shapes.push({
       kind: 'connector',
       id: nextId++,

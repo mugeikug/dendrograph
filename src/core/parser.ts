@@ -110,7 +110,7 @@ function parseInlineText(raw: string): LabelSegment[] {
     i++
   }
   flush()
-  return segments.map((seg) => (/[\uE000-\uE00C]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
+  return segments.map((seg) => (/[\uE000-\uE00D]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
 }
 
 /** TeX's spacing commands, in em: the symbol ones, then the named ones. `\ ` is the
@@ -213,6 +213,8 @@ const ESCAPES: [RegExp, string, string][] = [
   [/\\#/g, '\uE009', '#'],
   [/\\%/g, '\uE00B', '%'],
   [/\\&/g, '\uE00C', '&'],
+  // A word that starts with "=" otherwise names a node written elsewhere (`TreeNode.shared`).
+  [/\\=/g, '\uE00D', '='],
 ]
 
 function escapeMarks(text: string): string {
@@ -311,6 +313,36 @@ function parseLabelSegments(written: string, whole = true): LabelSegment[] {
 interface ParserState {
   input: string
   pos: number
+  /** The children written `=name`, and where, to be joined to their nodes at the end. */
+  shared?: { node: TreeNode; pos: number }[]
+}
+
+/** A child written `=name` or `={name}` (see `TreeNode.shared`); a lone "=" is a word. */
+function sharedName(word: string): string | undefined {
+  if (word.length < 2 || word[0] !== '=') return undefined
+  return unwrapOuterBraces(word.slice(1))
+}
+
+/** Joins each `=name` child to the node named `~name`. It may not stand for its own
+ *  mother or one above her. */
+function resolveShared(tree: TreeNode, s: ParserState) {
+  if (!s.shared?.length) return
+  const named = new Map<string, TreeNode>()
+  const visit = (n: TreeNode) => {
+    if (n.arrowTag !== undefined && !named.has(n.arrowTag)) named.set(n.arrowTag, n)
+    n.children.forEach(visit)
+  }
+  visit(tree)
+  for (const { node, pos } of s.shared) {
+    const name = node.shared!.name
+    const target = named.get(name)
+    if (!target) throw new ParseError(`"~${name}" の付いた節点がありません`, `No node is named "~${name}"`, pos)
+    const mother = node.path.slice(0, node.path.lastIndexOf('-'))
+    if (mother === target.path || mother.startsWith(`${target.path}-`)) {
+      throw new ParseError(`"=${name}" は、自分を含む節点を指せません`, `"=${name}" cannot stand for a node it is part of`, pos)
+    }
+    node.shared = { name, path: target.path, label: target.label }
+  }
 }
 
 function skipWs(s: ParserState) {
@@ -623,6 +655,13 @@ function parseNode(s: ParserState, path: string): TreeNode {
       if (word.length === 0) {
         throw new ParseError(`予期しない文字です: "${s.input[s.pos]}"`, `Unexpected character: "${s.input[s.pos]}"`, wordStart)
       }
+      const share = sharedName(word)
+      if (share !== undefined) {
+        const node: TreeNode = { path: `${path}-${children.length}`, label: [], children: [], isTriangle: false, shared: { name: share, path: '', label: [] } }
+        ;(s.shared ??= []).push({ node, pos: wordStart })
+        children.push(node)
+        continue
+      }
       const { rest: wordText, arrowTag: wordArrowTag } = parseLabelToken(word, false)
       children.push({
         path: `${path}-${children.length}`,
@@ -639,8 +678,8 @@ function parseNode(s: ParserState, path: string): TreeNode {
 }
 
 const SHAPES: ConnectorShape[] = ['curve', 'square', 'rounded']
-const END_MARKERS: EndMarker[] = ['arrow', 'none', 'circle', 'square']
-const LINE_TYPES: LineType[] = ['solid', 'dashed', 'dotted']
+const END_MARKERS: EndMarker[] = ['arrow', 'wedge', 'none', 'circle', 'square', 'diamond']
+const LINE_TYPES: LineType[] = ['solid', 'dashed', 'dotted', 'double']
 const PATH_LINE_TYPES: PathLineType[] = [...LINE_TYPES, 'wavy']
 const SIDES: PathSpec['side'][] = ['above', 'below', 'left', 'right']
 
@@ -1059,6 +1098,7 @@ export function parseDocument(input: string): ParsedDocument {
     throw new ParseError('入力が空です', 'The input is empty', s.pos)
   }
   const tree = parseNode(s, '0')
+  resolveShared(tree, s)
   const lineStyles = new Map<string, LineStyleSpec>()
   const branchStyles: BranchStyleDirective[] = []
   const treeSize: TreeSize = {}

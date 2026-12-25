@@ -78,6 +78,8 @@ export function branchLines(root: LayoutNode, defaultWidthPt: number, isBend: (p
     if (n.node.roof) return n.children.forEach((child) => visit(child, -1))
     n.children.forEach((child, i) => {
       const { widthPt, lineType } = branchStyleOf(n.node, i, defaultWidthPt)
+      // A child written `=name` has its branch drawn to the node it names (`sharedBranches`).
+      if (child.node.shared) return
       const through = lineType === 'none' ? -1 : onward(child, widthPt, lineType)
       if (lineType !== 'none' && i !== covered) {
         let to = child
@@ -89,4 +91,38 @@ export function branchLines(root: LayoutNode, defaultWidthPt: number, isBend: (p
   }
   visit(root, -1)
   return lines
+}
+
+/** A mother's branch to a node that hangs under another (multidominance, `=name`). */
+export interface SharedBranch {
+  /** The mother. */
+  from: LayoutNode
+  /** The child written `=name`, where her branch would go: it says which side she reaches
+   *  out on. Nothing is drawn there. */
+  slot: LayoutNode
+  /** The node named `~name`. */
+  to: LayoutNode
+  widthPt: number
+  lineType: LineType
+  /** Whether `to` is under another of the mother's own children: a straight branch would
+   *  run through her own subtree, so it goes round the outside instead. */
+  around: boolean
+}
+
+/** The branches to nodes written elsewhere (`=name`), without the `none` ones. */
+export function sharedBranches(root: LayoutNode, nodesByPath: Map<string, LayoutNode>, defaultWidthPt: number): SharedBranch[] {
+  const out: SharedBranch[] = []
+  const visit = (n: LayoutNode) => {
+    n.children.forEach((child, i) => {
+      const shared = child.node.shared
+      if (shared) {
+        const to = nodesByPath.get(shared.path)
+        const { widthPt, lineType } = branchStyleOf(n.node, i, defaultWidthPt)
+        if (to && lineType !== 'none') out.push({ from: n, slot: child, to, widthPt, lineType, around: shared.path.startsWith(`${n.node.path}-`) })
+      }
+      visit(child)
+    })
+  }
+  visit(root)
+  return out
 }

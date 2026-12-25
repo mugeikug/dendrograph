@@ -18,6 +18,8 @@ function constituentPoints(top: LayoutNode, opts: LayoutOptions, adjustments: Ad
   const box = (x1: number, y1: number, x2: number, y2: number) =>
     points.push({ x: x1 - pad, y: y1 - pad }, { x: x2 + pad, y: y1 - pad }, { x: x2 + pad, y: y2 + pad }, { x: x1 - pad, y: y2 + pad })
   const visit = (n: LayoutNode) => {
+    // A child written `=name` shows nothing (`TreeNode.shared`).
+    if (n.node.shared) return
     const pos = resolvePos(n, adjustments, scaleX, scaleY)
     if (n.node.label.length > 0) {
       const g = nodeGeometry(pos.y, opts, true)
