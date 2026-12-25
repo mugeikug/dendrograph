@@ -352,6 +352,7 @@
       <li><a href="#spacing">Spaces and overhangs</a></li>
       <li><a href="#arrow">Movement arrows</a></li>
       <li><a href="#share">Two nodes dominating one element</a></li>
+      <li><a href="#trees">Several trees side by side</a></li>
       <li><a href="#linestyle">Arrow and connector styles (advanced)</a></li>
       <li><a href="#anchor">Pointing at part of a word</a></li>
       <li><a href="#sentence">Lines in a sentence</a></li>
@@ -476,6 +477,7 @@
         <li>In <code>\branchstyle</code>, this branch counts as one of that mother's branches</li>
         <li>To write a word that starts with “=”, write <code>\=</code></li>
         <li>The LaTeX (forest) export leaves out the branches from <code>=name</code></li>
+        <li>A <a href="#path"><code>\path</code></a> line never runs through <code>=name</code>. Between two nodes it has one way only: along the branches where the element is written. To draw it along the branch from the mother of <code>=name</code>, give that a name, as in <code>=name~name2</code>, and end the <code>\path</code> there. The line follows that branch up to the element. Such a name can only be the lower end of a <code>\path</code>; other commands and movement arrows cannot use it</li>
       </ul>
       <div class="example">
         <div class="code">[S John [VP_1 wrote =x] and [VP_2 played [NP~x a scherzo]]]</div>
@@ -486,6 +488,37 @@
         <div class="code">[CP =1 [C' did [IP John [I' I [VP buy what~1]]]]]</div>
         <div class="figure"><img src="guide-figures/share-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Structure</span>what is dominated by both VP and CP. The branch from CP to what goes round the left of the tree and comes in to what.</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S~y John [VP_1 wrote =x~w] and [VP_2 played [NP~x a scherzo~z]]]
+\path[type=dashed]{w}{y}
+\path{z}{y}</div>
+        <div class="figure"><img src="guide-figures/share-3.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Lines</span>The dashed line runs from S through VP<sub>1</sub> to the NP; the solid one from S through VP<sub>2</sub> and the NP to scherzo.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="trees">
+      <h2>Several trees side by side (advanced)</h2>
+      <p class="desc">Trees written one after another, each in its own <code>[ ]</code>, stand side by side in one picture. After <code>\newline</code>, the trees go on the next row. Movement arrows and <code>\linestyle</code> lines may join nodes of different trees, as for sideward movement.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>The trees of a row stand with their tops level, and each row is centered</li>
+        <li>What is written after the trees (<code>\linestyle</code>, <code>\branchstyle</code> and so on) applies to all of them, and names count across all the trees</li>
+        <li>A <a href="#path"><code>\path</code></a> runs along branches, so it cannot join two trees</li>
+        <li>The LaTeX (forest) export writes a forest environment for each tree (leaving out the lines between them)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[VP [V buy] [DP~1 which book]] [PP [P without] [CP reading t~1]]</div>
+        <div class="figure"><img src="guide-figures/trees-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>The two trees stand side by side, and an arrow runs from t in the PP to the DP in the other tree.</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[NP the dog] [VP runs]
+\newline
+[S [NP~a John] [VP left]] [S [NP he~a] [VP returned]]
+\linestyle[to=none, type=dashed]{a}</div>
+        <div class="figure"><img src="guide-figures/trees-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Structure</span>Two trees stand on the upper row and two on the lower one, where John and he are joined by a dashed line.</div>
       </div>
     </section>
 
@@ -543,6 +576,7 @@
         <li><code>square</code> and <code>rounded</code> go down from the words and across, in a bracket shape</li>
         <li>Where lines overlap, the longer one runs outside. Drag the point in the middle of a line up or down to change its depth</li>
         <li>A line’s label (<code>label=</code>) goes on the side of the line away from the words unless <code>labelpos=</code> says otherwise. Put on the side of the words, it takes the line far enough from them to clear them</li>
+        <li>Write <code>\newline</code> to start a new line there, so that several sentences (lines) make one picture. The lines start at the left. A line can only join parts of the same line: joining two lines, by a name or by <code>\linestyle{name}{name}</code>, is an error</li>
       </ul>
       <div class="example">
         <div class="code">{\it{Can}}`1 birds that fly {__}`1 swim?</div>
@@ -555,6 +589,11 @@
 \linestyle[rounded, side=above]{2}</div>
         <div class="figure"><img src="guide-figures/sentence-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>The line to What runs under the sentence in a bracket shape; the line to that, with rounded corners, runs over it.</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">(a) John{}`1 seems [{__}`1 to be happy]. \newline (b) Who{}`2 do you think {__}`2 left?</div>
+        <div class="figure"><img src="guide-figures/sentence-3.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The two sentences stand on two lines, each with its line drawn within it.</div>
       </div>
     </section>
 

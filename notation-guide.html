@@ -352,6 +352,7 @@
       <li><a href="#spacing">空白とはみ出し</a></li>
       <li><a href="#arrow">移動の矢印</a></li>
       <li><a href="#share">2つの節点が同じ要素を支配する</a></li>
+      <li><a href="#trees">複数の木を並べる</a></li>
       <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
       <li><a href="#anchor">語の一部を指す</a></li>
       <li><a href="#sentence">文に線を引く</a></li>
@@ -475,6 +476,7 @@
         <li>この枝も、<code>\branchstyle</code> ではその親の枝の1本として数えます</li>
         <li>「=」で始まる語をそのまま書きたいときは、<code>\=</code> と書きます</li>
         <li>LaTeX(forest)への書き出しでは、<code>=名前</code> からの枝は省かれます</li>
+        <li><a href="#path"><code>\path</code></a> の線は、<code>=名前</code> を通り抜けません。2つの節点の間の線は、要素を書いた位置の枝をたどる1通りに決まります。<code>=名前</code> の親からの枝に沿って引きたいときは、<code>=名前~名前2</code> のように名前を付け、その名前を <code>\path</code> の端にします。線は、その枝をたどって要素の所まで引かれます。この名前は <code>\path</code> の下の端にだけ使え、ほかのコマンドや移動の矢印には使えません</li>
       </ul>
       <div class="example">
         <div class="code">[S John [VP_1 wrote =x] and [VP_2 played [NP~x a scherzo]]]</div>
@@ -485,6 +487,37 @@
         <div class="code">[CP =1 [C' did [IP John [I' I [VP buy what~1]]]]]</div>
         <div class="figure"><img src="guide-figures/share-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">構造</span>what は VP と CP の両方に支配されます。CP から what への枝は、木の左側を回って what に入ります。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[S~y John [VP_1 wrote =x~w] and [VP_2 played [NP~x a scherzo~z]]]
+\path[type=dashed]{w}{y}
+\path{z}{y}</div>
+        <div class="figure"><img src="guide-figures/share-3.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">線</span>破線は S から VP<sub>1</sub> を通って NP まで、実線は S から VP<sub>2</sub>・NP を通って scherzo まで引かれます。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="trees">
+      <h2>複数の木を並べる(上級者向け)</h2>
+      <p class="desc"><code>[ ]</code> で書いた木を続けて書くと、1枚の図に横に並びます。<code>\newline</code> と書くと、その後の木は次の段に並びます。別々の木の節点の間にも、移動の矢印や <code>\linestyle</code> の線を引けるので、sideward movement などを表せます。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>同じ段の木は上端を揃えて並び、各段は中央に揃います</li>
+        <li>木の後ろの指定(<code>\linestyle</code>・<code>\branchstyle</code> など)は、すべての木に対して働きます。名前は、すべての木を通して数えます</li>
+        <li><a href="#path"><code>\path</code></a> は枝に沿う線なので、別々の木の間には引けません</li>
+        <li>LaTeX(forest)への書き出しでは、木ごとに forest 環境ができます(木の間の線は省かれます)</li>
+      </ul>
+      <div class="example">
+        <div class="code">[VP [V buy] [DP~1 which book]] [PP [P without] [CP reading t~1]]</div>
+        <div class="figure"><img src="guide-figures/trees-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>2つの木が横に並び、PP の中の t から、もう一方の木の DP へ矢印が引かれます。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">[NP the dog] [VP runs]
+\newline
+[S [NP~a John] [VP left]] [S [NP he~a] [VP returned]]
+\linestyle[to=none, type=dashed]{a}</div>
+        <div class="figure"><img src="guide-figures/trees-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">構造</span>上の段に2つ、下の段に2つの木が並び、下の段の John と he が破線で結ばれます。</div>
       </div>
     </section>
 
@@ -542,6 +575,7 @@
         <li><code>square</code>・<code>rounded</code> は、語から下りて横に渡る「コ」の字型の線です</li>
         <li>線が重なるときは、長い線ほど外側を通ります。線の真ん中の点を上下にドラッグすると、深さを変えられます</li>
         <li>線のラベル(<code>label=</code>)は、<code>labelpos=</code> を書かなければ、線の語から遠い側に付きます。語の側に付けたときは、ラベルが語に掛からない深さまで線が下がります(上を通る線では上がります)</li>
+        <li><code>\newline</code> と書くと、そこで改行し、複数の文(行)を1枚の図にまとめられます。各行は左に揃います。線は同じ行の中でしか引けません。別の行どうしを同じ名前や <code>\linestyle{名前}{名前}</code> で結ぼうとすると、エラーになります</li>
       </ul>
       <div class="example">
         <div class="code">{\it{Can}}`1 birds that fly {__}`1 swim?</div>
@@ -554,6 +588,11 @@
 \linestyle[rounded, side=above]{2}</div>
         <div class="figure"><img src="guide-figures/sentence-2.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>What への線は文の下を「コ」の字型に、that への線は角の丸い形で文の上を通ります。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">(a) John{}`1 seems [{__}`1 to be happy]. \newline (b) Who{}`2 do you think {__}`2 left?</div>
+        <div class="figure"><img src="guide-figures/sentence-3.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>2つの文が上下2行に並び、それぞれの行の中に線が引かれます。</div>
       </div>
     </section>
 
