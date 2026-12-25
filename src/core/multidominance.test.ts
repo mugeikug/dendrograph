@@ -82,6 +82,18 @@ describe('multidominance (=name)', () => {
     })
   })
 
+  it('climbs to a node above the mother outside the tree, clear of every word, onto it from above', () => {
+    const layout = layoutTree(parseDocument("[CP what~1 [C' did [IP John [I' I [VP buy =1]]]]]").tree, opts)
+    const [b] = sharedBranchLines(layout, opts)
+    const points = [...b.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+    const what = layout.nodesByPath.get('0-0')!
+    // Out past the leftmost word, and the last control point straight above the node.
+    expect(Math.min(...points.map((p) => p.x))).toBeLessThan(what.x - what.width / 2)
+    const [c2, end] = points.slice(-2)
+    expect(c2.x).toBeCloseTo(end.x)
+    expect(c2.y).toBeLessThan(end.y)
+  })
+
   it('goes into Word and leaves it out of forest', () => {
     const doc = parseDocument(WH)
     const layout = layoutTree(doc.tree, opts)

@@ -1,6 +1,6 @@
 import { defaultLayoutOptions, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
 import { ptToPx, type EndMarker, type PathSpec } from '../core/lineStyle'
-import { branchStartY, resolvePos, sharedBranchCommands, type Adjustments, type Point } from './geometry'
+import { branchStartY, clearOfLabels, resolvePos, sharedBranchCommands, type Adjustments, type Point } from './geometry'
 
 /** One piece of a drawn line: move to, straight line to, quadratic curve to (the
  *  control point, then the end) or cubic curve to. The same pieces make the SVG path and
@@ -223,7 +223,8 @@ export function pathDrawings(
       let b = pos(chain[k + 1])
       if (sharedTo && k + 2 === chain.length) {
         b = pos(sharedTo)
-        const commands = sharedBranchCommands(a, b, pos(bottom), sharedTo.node.path.startsWith(`${chain[k].node.path}-`))
+        const around = sharedTo.node.path.startsWith(`${chain[k].node.path}-`)
+        const commands = sharedBranchCommands(a, b, pos(bottom), around, clearOfLabels(layout, pos, opts.fontSize), opts.fontSize)
         if (commands.some((c) => c.op === 'C')) {
           curve = offsetSamples(commandSamples(commands, 32), d, spec.side)
           const v = { x: curve[1].x - curve[0].x, y: curve[1].y - curve[0].y }

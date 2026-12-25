@@ -683,7 +683,7 @@ export function buildTreeShapes(
       continue
     }
     const [a, z] = [b.commands[0].to, b.commands[b.commands.length - 1].to]
-    if (!b.around) {
+    if (!b.commands.some((c) => c.op === 'C')) {
       shapes.push({ kind: 'line', id: nextId++, name: 'Edge', x1: emuX(a.x), y1: emuY(a.y), x2: emuX(z.x), y2: emuY(z.y), strokeWidthEmu: strokeEmu(b.widthPt), lineType: b.lineType })
       continue
     }

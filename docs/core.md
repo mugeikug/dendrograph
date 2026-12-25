@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.9.0/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.9.1/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -125,6 +125,7 @@ v0.8.0 から `lineType` に `double`（二重線）が加わりました。描�
 
 - 読み取ると、`=名前` の位置には葉の節点ができ、`shared: { name, path, label }` が付きます（`path` と `label` は `~名前` の節点のもの）。配置ではこの葉が場所だけを取り、ラベルは描きません（`TreeNode` を自分で描くときは `shared` のある節点を飛ばしてください）。
 - `branchLines` はこの葉への枝を返しません。代わりに `sharedBranchLines(layout, options?, scaleX?, scaleY?)` が、親から `~名前` の節点への線を `{ from, slot, to, widthPt, lineType, around, d, doubleD? }` の配列で返します。`d` は SVG のパスデータ、`doubleD` は二重線のときの2本の線です（描き方は `doublePieces` と同じ）。`around` が `true` のときは、相手が親自身の子の下にあるので曲線になります。普通の枝と同じ太さ・線種で、枝と一緒に描いてください。
+- 相手が親より上にあるとき（v0.9.1 から）、`d` は曲線になります。親から下がって、親の子の語の下で向きを変え、木の外側を上って、相手に上から入る線です。途中の語には掛かりません。`around` は `false` のままです。
 - `~名前` がない、または相手が親自身かその上の節点のときは、読み取りでエラーになります。
 - `\path` は `=名前` を通り抜けないので、2つの節点の間の経路は、書いた位置の枝をたどる1通りに決まります。`=x~w` のように名前を付けると、その名前を `\path` の下の端にできます（v0.9.0 から）。`pathLines` の線は、親からの枝に沿って x の所まで来て止まります。この名前は `\path` の下の端にしか使えず、`\linestyle`・`\domain`・移動の矢印に使うと、読み取りでエラーになります。
 

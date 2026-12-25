@@ -129,7 +129,8 @@ export function sharedBranchDrawings(
     const start = { x: top.x, y: startY(b.from, top.y) }
     const end = resolvePos(b.to, adjustments, scaleX, scaleY)
     const slot = resolvePos(b.slot, adjustments, scaleX, scaleY)
-    return { ...b, commands: sharedBranchCommands(start, end, slot, b.around) }
+    const clear = clearOfLabels(layout, (n) => resolvePos(n, adjustments, scaleX, scaleY), opts.fontSize)
+    return { ...b, commands: sharedBranchCommands(start, end, slot, b.around, clear, opts.fontSize) }
   })
 }
 
@@ -137,7 +138,8 @@ export function sharedBranchDrawings(
  *  out towards `slot`, as her branch there would, swings out on that side and comes down
  *  onto `end` from the other way, crossing what lies between (user's choice,
  *  2026-12-26: crossing a branch or two reads better than going round under the tree). */
-export function sharedBranchCommands(start: Point, end: Point, slot: Point, around: boolean): PathCommand[] {
+export function sharedBranchCommands(start: Point, end: Point, slot: Point, around: boolean, clear?: ClearOf, fontSize = 16): PathCommand[] {
+  if (end.y < start.y) return risingCommands(start, end, slot, clear, fontSize)
   if (!around) return [{ op: 'M', to: start }, { op: 'L', to: end }]
   // Out on the slot's side (the side away from the node when the slot is right under her).
   let side = Math.sign(slot.x - start.x)
@@ -154,6 +156,63 @@ export function sharedBranchCommands(start: Point, end: Point, slot: Point, arou
   const c2 = { x: end.x - into.x * reach, y: end.y - into.y * reach }
   return [{ op: 'M', to: start }, { op: 'C', c1, c2, to: end }]
 }
+
+/** How far out a line must go, on `side` (-1 left, 1 right), to pass clear of every
+ *  label between the heights `top` and `bottom` (px, where they are drawn). */
+export type ClearOf = (top: number, bottom: number, side: number) => number
+
+/** `ClearOf` for a laid-out tree, with nodes at `pos`. */
+export function clearOfLabels(layout: LayoutResult, pos: (n: LayoutNode) => Point, fontSize: number): ClearOf {
+  return (top, bottom, side) => {
+    let out = -Infinity
+    for (const n of layout.nodesByPath.values()) {
+      if (n.node.rows || n.node.shared || n.node.label.length === 0) continue
+      const p = pos(n)
+      if (p.y > bottom || p.y + fontSize * 1.3 < top) continue
+      out = Math.max(out, side * p.x + n.width / 2)
+    }
+    return side * out
+  }
+}
+
+/** A branch up to a node higher than the mother (user's choice, 2026-12-26): it sets out
+ *  down along her branch to the slot, turns below her children's
+ *  words and climbs outside the tree on the node's side, clear of every word on the way,
+ *  and comes down onto the node from above. */
+function risingCommands(start: Point, end: Point, slot: Point, clear: ClearOf | undefined, fontSize: number): PathCommand[] {
+  const f = fontSize
+  let side = Math.sign(end.x - start.x)
+  if (side === 0) side = slot.x > start.x ? -1 : 1
+  const toSlot = { x: slot.x - start.x, y: Math.max(1, slot.y - start.y) }
+  const reach = Math.hypot(toSlot.x, toSlot.y)
+  // Along her branch to the slot: nothing else is drawn there.
+  const down = { x: toSlot.x / reach, y: toSlot.y / reach }
+  // The bottom of the turn: under the words of her children.
+  const bottom = Math.max(slot.y, start.y) + RISE_BELOW * f
+  const lift = RISE_LIFT * f
+  const out = (clear ? clear(end.y - lift - f, bottom, side) : Math.max(start.x * side, end.x * side) * side) + side * RISE_GAP * f
+  // Control points as deep as puts the middle of the turn at `bottom`.
+  const deep = (8 * bottom - start.y - start.y) / 6
+  const t = (deep - start.y) / Math.max(down.y, 0.2)
+  const climbFrom = { x: out, y: start.y }
+  const climbTo = { x: out, y: Math.min(start.y, end.y + RISE_LIFT * f * 0.5) }
+  const commands: PathCommand[] = [
+    { op: 'M', to: start },
+    { op: 'C', c1: { x: start.x + down.x * t, y: start.y + down.y * t }, c2: { x: out, y: deep }, to: climbFrom },
+  ]
+  if (climbTo.y < climbFrom.y) commands.push({ op: 'L', to: climbTo })
+  // Not so high as to reach the words of the row above.
+  const over = Math.min(Math.max(lift, Math.abs(out - end.x) * 0.6), RISE_OVER_MAX * f)
+  commands.push({ op: 'C', c1: { x: out, y: climbTo.y - over }, c2: { x: end.x, y: end.y - over }, to: end })
+  return commands
+}
+
+/** How far below the words of her children a rising branch turns, how far out from the
+ *  outermost word it climbs, and how far above the node it turns over, in font sizes. */
+const RISE_BELOW = 1.9
+const RISE_GAP = 0.8
+const RISE_LIFT = 1.5
+const RISE_OVER_MAX = 2.5
 
 /** A branch to a node written elsewhere (`=name`), ready to draw (for dendrograph-core). */
 export interface SharedBranchLine extends SharedBranch {
