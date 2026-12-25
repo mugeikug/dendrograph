@@ -132,6 +132,8 @@ export type ShapeSpec =
       name: string
       /** A box or an oval in `x`..`h`, or a polygon through `points` (all EMU). */
       geom: 'rect' | 'ellipse' | 'polygon'
+      /** A box's corner radius (EMU), for a rounded one. */
+      radius?: number
       x: number
       y: number
       w: number
@@ -270,7 +272,10 @@ export function spPrBody(s: ShapeSpec): string {
           ? `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="0" b="0"/><a:pathLst><a:path w="${s.w}" h="${s.h}">` +
             s.points.map((p, i) => `<a:${i === 0 ? 'moveTo' : 'lnTo'}><a:pt x="${Math.round(p.x - s.x)}" y="${Math.round(p.y - s.y)}"/></a:${i === 0 ? 'moveTo' : 'lnTo'}>`).join('') +
             '<a:close/></a:path></a:pathLst></a:custGeom>'
-          : `<a:prstGeom prst="${s.geom}"><a:avLst/></a:prstGeom>`
+          : s.geom === 'rect' && s.radius
+            ? // Word's rounded box: the corner radius as a share (of 100000) of its shorter side.
+              `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${Math.round((s.radius / Math.max(1, Math.min(s.w, s.h))) * 100000)}"/></a:avLst></a:prstGeom>`
+            : `<a:prstGeom prst="${s.geom}"><a:avLst/></a:prstGeom>`
       const fill = s.fill ? `<a:solidFill><a:srgbClr val="${s.fill}"/></a:solidFill>` : '<a:noFill/>'
       const around = s.geom === 'polygon' ? perimeter(s.points) : s.geom === 'rect' ? 2 * (s.w + s.h) : ellipsePerimeter(s.w / 2, s.h / 2)
       const line = s.line
@@ -507,6 +512,7 @@ export function buildTreeShapes(
       id: nextId++,
       name: 'Domain',
       geom: d.kind,
+      ...(d.kind === 'rect' && d.radius && { radius: emuSize(d.radius) }),
       ...box,
       points: pts,
       ...(d.spec.fill && { fill: d.spec.fill }),
@@ -671,8 +677,9 @@ export function buildTreeShapes(
   for (const { from, to, style: resolved, route } of placeConnectors(connectors, layout, adjustments, layoutOptions, lineStyles, arrowAdjustments, scaleX, scaleY)) {
     const lined = labelLine([routeCommands(from, to, route)], resolved.label, layoutOptions, routeLabelPoint(from, to, route))
     pushLabel(lined.label)
-    if (lined.label && resolved.label?.position === 'on') {
-      // Cut by its label: drawn piece by piece.
+    if ((lined.label && resolved.label?.position === 'on') || route.shape === 'arc' || (route.shape === 'square' && route.rounded)) {
+      // Cut by its label, or a line in a sentence or with rounded corners: drawn as the
+      // pieces it is made of.
       pushRuns(lined.runs, resolved, 'Connector')
       continue
     }
@@ -693,7 +700,7 @@ export function buildTreeShapes(
       bend: emuPoint(route.handle),
       segments: segments.map((g) => ({ c1: emuPoint(g.c1), c2: emuPoint(g.c2), to: emuPoint(g.to) })),
       to: emuPoint(to),
-      shape: resolved.shape,
+      shape: route.shape,
       headFrom: resolved.headFrom,
       headTo: resolved.headTo,
       strokeWidthEmu,

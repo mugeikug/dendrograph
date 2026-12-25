@@ -63,6 +63,9 @@ export interface TreeNode {
   paths?: PathSpec[]
   /** Only on the root: the shapes written `\domain[...]{a}`. */
   domains?: DomainSpec[]
+  /** Only on the root of a sentence (`parseSentence`): no tree, only this node's label,
+   *  a line of words with lines drawn under or over them between its named parts. */
+  sentence?: boolean
 }
 
 export function isTerminal(node: TreeNode): boolean {

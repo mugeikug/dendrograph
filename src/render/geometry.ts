@@ -3,9 +3,10 @@ import { branchLines, branchStyleOf, type BranchLine } from '../core/branchStyle
 import { ptToPx, resolveLineStyle, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 import type { LabelSegment } from '../core/treeModel'
-import { arrowheadSize, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { arrowheadSize, commandSamples, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
 import { labelExtentPoints, labelLine, type PlacedLabel } from './lineLabel'
 import { domainDrawings, domainExtentPoints, type DomainDrawing } from './domainGeometry'
+import { placeSentenceConnectors } from './sentenceGeometry'
 
 export interface NodeAdjustment {
   dx: number
@@ -415,23 +416,57 @@ export function fragmentAnchor(
   opts: LayoutOptions,
   scaleX = 1,
   scaleY = 1,
+  occurrence = 0,
 ): Point | undefined {
+  const part = namedPart(path, name, layout, adjustments, opts, scaleX, scaleY, occurrence)
+  if (!part) return undefined
+  let bottom = part.baseline + (part.sub ? opts.fontSize * 0.28 : 0)
+  if (part.math !== undefined) bottom = Math.max(bottom, part.math)
+  return { x: part.x, y: bottom + LEAF_ANCHOR_GAP }
+}
+
+/** A named part of a node's text (the `occurrence`-th so named, from 0), as drawn: the
+ *  middle of it across, its left and right edges, the baseline it is written on, whether
+ *  it has a sub- or superscript in it, and how far down a formula in it reaches (a
+ *  label's only). Undefined if there is no such part. */
+export function namedPart(
+  path: string,
+  name: string,
+  layout: LayoutResult,
+  adjustments: Adjustments,
+  opts: LayoutOptions,
+  scaleX = 1,
+  scaleY = 1,
+  occurrence = 0,
+): { x: number; left: number; right: number; baseline: number; sub: boolean; sup: boolean; math?: number } | undefined {
   const n = layout.nodesByPath.get(path)
   if (!n) return undefined
   const pos = resolvePos(n, adjustments, scaleX, scaleY)
-  const inLabel = n.node.label.findIndex((s) => s.anchor === name)
-  const segments = inLabel >= 0 ? n.node.label : (n.node.triangleYield ?? [])
-  const index = inLabel >= 0 ? inLabel : segments.findIndex((s) => s.anchor === name)
-  if (index < 0) return undefined
-  const baseline = inLabel >= 0 ? nodeGeometry(pos.y, opts, true).labelY : triangleGeometry(n, pos.y, opts, scaleY).yieldTextY
+  const places = [
+    ...n.node.label.map((s, i) => ({ s, i, inLabel: true })),
+    ...(n.node.triangleYield ?? []).map((s, i) => ({ s, i, inLabel: false })),
+  ].filter((p) => p.s.anchor === name)
+  const place = places[occurrence]
+  if (!place) return undefined
+  const segments = place.inLabel ? n.node.label : (n.node.triangleYield ?? [])
+  const index = place.i
+  const baseline = place.inLabel ? nodeGeometry(pos.y, opts, true).labelY : triangleGeometry(n, pos.y, opts, scaleY).yieldTextY
   const spans = segmentSpans(segments, opts)
   const seg = segments[index]
   const last = Math.min(index + (seg.anchorSpan ?? 1), segments.length) - 1
-  const x = pos.x + (spans[index].left + spans[last].left + spans[last].width) / 2
+  const left = pos.x + spans[index].left
+  const right = pos.x + spans[last].left + spans[last].width
   const named = segments.slice(index, last + 1)
-  let bottom = baseline + (named.some((s) => s.script === 'sub') ? opts.fontSize * 0.28 : 0)
-  if (seg.script === 'math' && opts.measureMath && inLabel >= 0) bottom = Math.max(bottom, pos.y + measureLabelHeight(n.node, opts))
-  return { x, y: bottom + LEAF_ANCHOR_GAP }
+  const math = seg.script === 'math' && opts.measureMath && place.inLabel ? pos.y + measureLabelHeight(n.node, opts) : undefined
+  return {
+    x: (left + right) / 2,
+    left,
+    right,
+    baseline,
+    sub: named.some((s) => s.script === 'sub'),
+    sup: named.some((s) => s.script === 'sup'),
+    ...(math !== undefined && { math }),
+  }
 }
 
 /** Keys in `arrowAdjustments` for a connector's nudges, all in one record so saved files
@@ -453,7 +488,7 @@ export function supersededArrowKey(key: string): string | undefined {
 /** A connector's actual start and end points: the automatic anchors (`arrowAnchor`),
  *  each shifted by whatever the user dragged that end by. */
 export function connectorEnds(
-  connector: { id: string; fromPath: string; toPath: string; fromAnchor?: string; toAnchor?: string },
+  connector: { id: string; fromPath: string; toPath: string; fromAnchor?: string; toAnchor?: string; fromOccurrence?: number; toOccurrence?: number },
   layout: LayoutResult,
   adjustments: Adjustments,
   opts: LayoutOptions,
@@ -463,7 +498,8 @@ export function connectorEnds(
 ): { from: Point; to: Point } {
   const end = (path: string, which: 'from' | 'to'): Point => {
     const anchor = which === 'from' ? connector.fromAnchor : connector.toAnchor
-    const p = (anchor !== undefined && fragmentAnchor(path, anchor, layout, adjustments, opts, scaleX, scaleY)) || arrowAnchor(path, layout, adjustments, opts, scaleX, scaleY)
+    const occurrence = (which === 'from' ? connector.fromOccurrence : connector.toOccurrence) ?? 0
+    const p = (anchor !== undefined && fragmentAnchor(path, anchor, layout, adjustments, opts, scaleX, scaleY, occurrence)) || arrowAnchor(path, layout, adjustments, opts, scaleX, scaleY)
     const adj = arrowAdjustments[arrowEndKey(connector.id, which)]
     return adj ? { x: p.x + adj.dx * scaleX, y: p.y + adj.dy * scaleY } : p
   }
@@ -515,8 +551,15 @@ export function defaultElbowBusPoint(from: Point, to: Point): Point {
 /** A connector as drawn: a square connector's bus point, or a curve. `handle` is where
  *  its drag handle sits and `handleKey` where a drag is stored. */
 export type ConnectorRoute =
-  | { shape: 'square'; bend: Point; handle: Point; handleKey: string }
+  /** `rounded`: the radius its corners are rounded to (`shape=rounded`), px. */
+  | { shape: 'square'; bend: Point; handle: Point; handleKey: string; rounded?: number }
   | { shape: 'curve'; curve: ArrowCurve; handle: Point; handleKey: string }
+  /** A line in a sentence, under or over its words: the line as drawn (see
+   *  render/sentenceGeometry.ts). */
+  | { shape: 'arc'; commands: PathCommand[]; handle: Point; handleKey: string }
+
+/** How far a `rounded` connector's corners are rounded in a tree, px. */
+const ROUNDED_RADIUS = 6
 
 /** A curve's handle nudge, in pre-scale coordinates. Files saved before the curve had a
  *  handle on it hold the old bend point's nudge under the bare id instead; the curve's
@@ -542,11 +585,11 @@ export function resolveConnectorRoute(
   scaleX = 1,
   scaleY = 1,
 ): ConnectorRoute {
-  if (shape === 'square') {
+  if (shape === 'square' || shape === 'rounded') {
     const def = obstacles ? clearBusPoint(from, to, obstacles) : defaultElbowBusPoint(from, to)
     const adj = arrowAdjustments[connectorId]
     const bend = { x: def.x + (adj?.dx ?? 0), y: def.y + (adj?.dy ?? 0) }
-    return { shape, bend, handle: bend, handleKey: connectorId }
+    return { shape: 'square', bend, handle: bend, handleKey: connectorId, ...(shape === 'rounded' && { rounded: ROUNDED_RADIUS }) }
   }
   const def = obstacles ? clearCurve(from, to, obstacles, treeHeight) : defaultArrowCurve(from, to, treeHeight)
   const mid = curveMidpoint(from, to, def)
@@ -651,6 +694,7 @@ export function placeConnectors(
   scaleY = 1,
 ): PlacedConnector[] {
   if (connectors.length === 0) return []
+  if (layout.root.node.sentence) return placeSentenceConnectors(connectors, layout, adjustments, opts, lineStyles, arrowAdjustments, scaleX, scaleY)
   const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
   const treeHeight = layout.height * scaleY
   const shape = (connector: Connector, from: Point, to: Point) =>
@@ -847,25 +891,51 @@ function squareSamples(from: Point, to: Point, busY: number): Point[] {
 
 /** A connector's line as drawing commands. */
 export function routeCommands(from: Point, to: Point, route: ConnectorRoute): PathCommand[] {
+  if (route.shape === 'arc') return route.commands
   if (route.shape === 'square') {
-    return [
-      { op: 'M', to: from },
-      { op: 'L', to: { x: from.x, y: route.bend.y } },
-      { op: 'L', to: { x: to.x, y: route.bend.y } },
-      { op: 'L', to },
-    ]
+    const corners = [{ x: from.x, y: route.bend.y }, { x: to.x, y: route.bend.y }]
+    if (!route.rounded) return [{ op: 'M', to: from }, ...corners.map((to): PathCommand => ({ op: 'L', to })), { op: 'L', to }]
+    return roundedCorners([from, ...corners, to], route.rounded)
   }
   return [{ op: 'M', to: from }, ...curveSegments(from, to, route.curve).map((g): PathCommand => ({ op: 'C', c1: g.c1, c2: g.c2, to: g.to }))]
 }
 
+/** A line through `points` with each corner rounded off to a quarter circle of radius
+ *  `r` (less where a stretch is too short for it: at most half of either stretch). */
+export function roundedCorners(points: Point[], r: number): PathCommand[] {
+  const commands: PathCommand[] = [{ op: 'M', to: points[0] }]
+  // The handle length that makes a cubic follow a quarter circle.
+  const k = (4 / 3) * Math.tan(Math.PI / 8)
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, c, b] = [points[i - 1], points[i], points[i + 1]]
+    const l1 = Math.hypot(c.x - a.x, c.y - a.y)
+    const l2 = Math.hypot(b.x - c.x, b.y - c.y)
+    const rr = Math.min(r, l1 / 2, l2 / 2)
+    if (rr < 0.5) {
+      commands.push({ op: 'L', to: c })
+      continue
+    }
+    const u1 = { x: (c.x - a.x) / l1, y: (c.y - a.y) / l1 }
+    const u2 = { x: (b.x - c.x) / l2, y: (b.y - c.y) / l2 }
+    const start = { x: c.x - u1.x * rr, y: c.y - u1.y * rr }
+    const end = { x: c.x + u2.x * rr, y: c.y + u2.y * rr }
+    commands.push({ op: 'L', to: start })
+    commands.push({ op: 'C', c1: { x: start.x + u1.x * rr * k, y: start.y + u1.y * rr * k }, c2: { x: end.x - u2.x * rr * k, y: end.y - u2.y * rr * k }, to: end })
+  }
+  commands.push({ op: 'L', to: points[points.length - 1] })
+  return commands
+}
+
 /** Where a connector's label goes: the middle of a square connector's level stretch,
- *  or (undefined) the middle of the line. */
+ *  the deepest point of a line in a sentence, or (undefined) the middle of the line. */
 export function routeLabelPoint(from: Point, to: Point, route: ConnectorRoute): Point | undefined {
+  if (route.shape === 'arc') return route.handle
   return route.shape === 'square' ? { x: (from.x + to.x) / 2, y: route.bend.y } : undefined
 }
 
 /** Points along a connector, as drawn. */
 export function routeSamples(from: Point, to: Point, route: ConnectorRoute): Point[] {
+  if (route.shape === 'arc') return commandSamples(route.commands)
   return route.shape === 'square' ? squareSamples(from, to, route.bend.y) : curvePoints(from, to, route.curve)
 }
 
@@ -989,9 +1059,11 @@ export function arrowDrawings(
   const opts = { ...defaultLayoutOptions, ...options }
   return placeConnectors(connectors, layout, {}, opts, lineStyles, {}, scaleX, scaleY).map(({ connector, from, to, style, route }) => {
     const d =
-      route.shape === 'square'
+      route.shape === 'square' && !route.rounded
         ? `M ${from.x},${from.y} L ${from.x},${route.bend.y} L ${to.x},${route.bend.y} L ${to.x},${to.y}`
-        : curvePathData(from, to, route.curve)
+        : route.shape === 'curve'
+          ? curvePathData(from, to, route.curve)
+          : commandsPathData(routeCommands(from, to, route))
     const lined = labelLine([routeCommands(from, to, route)], style.label, opts, routeLabelPoint(from, to, route))
     const pieces = style.label?.position === 'on' ? lined.runs.map(commandsPathData) : [d]
     return { connector, from, to, d, pieces, style, ...(lined.label && { label: lined.label }) }

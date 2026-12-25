@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.6.1/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.7.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -231,6 +231,28 @@ label.forEach((seg, i) => {
 - `drawn` は、下付き・上付きを描く大きさ（0.68 倍）で測るかどうかです。数式のないラベルでは `true`、数式のあるラベルでは `false` にすると、Dendrograph 本体と同じ位置になります。
 - `left` / `right` は、ラベルが節点の `x` から左右にどれだけ広がるかです（px）。`labelSides(label, options)` も同じ値を返します（こちらは常に、下付き・上付きを全体の大きさで測った値）。
 - Forest の書き出しなどで命令を書き戻すときは、空白は `space.tex`、はみ出しは同じ `lap` が続く断片を `\rlap{…}` / `\llap{…}` で囲みます。
+
+### 文（`parseSentence`。v0.7.0 から）
+
+`parseSentence(input)` は、樹形図ではなく1行の文を読み取ります（記法は記法ガイドの「文に線を引く」）。文の中では `[ ]` と `~` はただの文字で、`` `名前 ``・`_{...}`・`^{...}`・`\it{...}`・`$...$` などは木のラベルと同じです。文の後ろには `\linestyle` と `\fontstyle` だけが書けます（ほかの命令や、文の無い入力は `ParseError`）。
+
+- 戻り値は `parseDocument` と同じ形です。`tree` は子の無い根1つで、`sentence: true` が付き、文全体がその `label` に入ります。`treeSize` は `{}` です。
+- `layoutTree` と `detectConnectors`・`arrowDrawings`・`figureBounds` は、木と同じように使えます。根の `x` が文の中央、`y + o.fontSize` がベースラインです。文は木のラベルと同じように描いてください。
+- 同じ名前の2か所は、後ろ（右）の方から前（左）の方へ結ばれます（`from` が後ろ）。
+- `arrowDrawings` の線は、文の下（`style.side === 'above'` なら上）を通ります。`d` をそのまま描けば、本体と同じ形になります。
+  - `curve`: 両端の語の中央を通る弧を、語のすぐ下（上）の所で切ったもの。近い語の間では 90° の円弧です。深さは約 1.25 行（1行は文字の大きさの 1.2 倍）までで、それより遠い語の間では、楕円の弧になります。長いほど語のすぐ下を急な角度で横切るようになり（初めはゆっくり、次第に速く）、上限は 75° です。
+  - `square` / `rounded`: 語から下り、横に渡る折れ線。
+  - 隣り合う語のように近すぎて、語の中央を通る 90° の弧ではほとんど見えないときは、語のすぐ下の所を両端とする 90° の弧になります（90° を超えません）。
+  - 線が重なるときは、長い線ほど外側を通ります。
+  - 線のラベルは、`labelpos=` が無ければ、線の語から遠い側（下を通る線なら `below`）になります（`parseSentence` の `lineStyles` にその値で入ります）。語の側や線の上（`on`）に置くときは、ラベルが語に掛からない深さまで線を離します。
+
+1つの節点（文も含む）の中に同じ名前が2か所あるときは、`detectConnectors` の要素に、それぞれ何番目か（0 から）を表す `fromOccurrence` / `toOccurrence` が付きます（0 のときは付きません）。v0.6.1 までは、どちらも最初の1か所を指していました。
+
+v0.7.0 では、次のものも加わりました。
+
+- `\linestyle` の `shape=rounded`（`square` の角を丸めたもの）と、7番目の項目 `side=above|below`（`style.side`。既定 `below`。文でだけ使います）。`rounded` の線も `d` に入っています。
+- `\domain` の `shape=rounded`（角の丸い四角）。`domainShapes` では `kind: 'rect'` に `radius`（px）が付くので、`<rect rx={radius} ry={radius}>` で描いてください。
+- `\` を前に付けた記号は、ただの文字になります。これまでの `\[ \] \{ \} \~ \$ \`` に加え、`\_ \^ \@ \# \% \& \\` も使えます。2つ以上続く下線（`__`）は、そのまま文字（空所の下線）です。木の中でも同じです。
 
 ### 数式（`$...$`）
 

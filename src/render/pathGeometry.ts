@@ -50,6 +50,35 @@ export function commandsLength(commands: PathCommand[]): number {
   return length
 }
 
+/** Points along a drawn line: each straight piece's ends, and `perCurve` points along
+ *  each curve. */
+export function commandSamples(commands: PathCommand[], perCurve = 16): Point[] {
+  const pts: Point[] = []
+  let at: Point | undefined
+  for (const c of commands) {
+    if (c.op === 'M' || c.op === 'L' || !at) {
+      pts.push(c.to)
+      at = c.to
+      continue
+    }
+    const from: Point = at
+    for (let i = 1; i <= perCurve; i++) {
+      const t = i / perCurve
+      const u = 1 - t
+      pts.push(
+        c.op === 'Q'
+          ? { x: u * u * from.x + 2 * u * t * c.c.x + t * t * c.to.x, y: u * u * from.y + 2 * u * t * c.c.y + t * t * c.to.y }
+          : {
+              x: u * u * u * from.x + 3 * u * u * t * c.c1.x + 3 * u * t * t * c.c2.x + t * t * t * c.to.x,
+              y: u * u * u * from.y + 3 * u * u * t * c.c1.y + 3 * u * t * t * c.c2.y + t * t * t * c.to.y,
+            },
+      )
+    }
+    at = c.to
+  }
+  return pts
+}
+
 /** The length round a closed outline through `points`. */
 export function perimeter(points: Point[]): number {
   return points.reduce((sum, p, i) => {

@@ -419,7 +419,7 @@ function domainOutline(top: LocalNode, spec: DomainSpec, ctx: Context, into: Out
   const minY = Math.min(...points.map((q) => q.y))
   const maxX = Math.max(...points.map((q) => q.x))
   const maxY = Math.max(...points.map((q) => q.y))
-  if (spec.shape === 'square') {
+  if (spec.shape === 'square' || spec.shape === 'rounded') {
     into.box(minX, minY, maxX, maxY)
     return
   }

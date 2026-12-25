@@ -412,7 +412,7 @@ function DomainsLayer({
           ...(line ? { stroke: `#${line.color}` } : {}),
         }
         if (d.kind === 'polygon') return <polygon key={i} points={d.points.map((p) => `${p.x},${p.y}`).join(' ')} strokeLinejoin="round" {...look} />
-        if (d.kind === 'rect') return <rect key={i} x={d.box.x} y={d.box.y} width={d.box.w} height={d.box.h} {...look} />
+        if (d.kind === 'rect') return <rect key={i} x={d.box.x} y={d.box.y} width={d.box.w} height={d.box.h} {...(d.radius && { rx: d.radius, ry: d.radius })} {...look} />
         return <ellipse key={i} cx={d.box.x + d.box.w / 2} cy={d.box.y + d.box.h / 2} rx={d.box.w / 2} ry={d.box.h / 2} {...look} />
       })}
     </g>
@@ -504,7 +504,7 @@ function ConnectorPath({
     onPointerDown: (e: ReactPointerEvent<SVGElement>) => {
       e.stopPropagation()
       let current = (key === route.handleKey && route.shape === 'curve' ? curveHandleOffset(connector.id, arrowAdjustments, scaleX, scaleY) : arrowAdjustments[key]) ?? { dx: 0, dy: 0 }
-      if (which && !arrowAdjustments[key]) {
+      if (which && !arrowAdjustments[key] && !layout.root.node.sentence) {
         // An end moved clear of another line (see `placeConnectors`) starts its drag where it is drawn.
         const base = connectorEnds(connector, layout, adjustments, options, arrowAdjustments, scaleX, scaleY)[which]
         const drawn = which === 'from' ? from : to

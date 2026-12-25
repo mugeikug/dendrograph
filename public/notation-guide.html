@@ -353,6 +353,7 @@
       <li><a href="#arrow">移動の矢印</a></li>
       <li><a href="#linestyle">矢印・連結線のスタイル</a></li>
       <li><a href="#anchor">語の一部を指す</a></li>
+      <li><a href="#sentence">文に線を引く</a></li>
       <li><a href="#path">枝に沿う線</a></li>
       <li><a href="#domain">囲み・影</a></li>
       <li><a href="#treesize">図の縦横の比率</a></li>
@@ -467,13 +468,14 @@
       <h2>矢印・連結線のスタイル(上級者向け)</h2>
       <p class="desc">木の後ろに <code>\linestyle[...]{名前}</code> と書くと、その名前の矢印・連結線の見た目を指定できます。名前を2つ書いて <code>\linestyle[...]{終点}{始点}</code> とすると、始点の名前の所から終点の名前の所へ線を新しく引きます。名前は、<code>[ ]</code> の中の <code>to</code>(終点の印)・<code>from</code>(始点の印)と同じく、終点を先に書きます(見た目がすべて既定でよければ <code>[...]</code> は省けます)。<code>[ ]</code> の中には、変えたい項目だけを <code>項目=値</code> の形でコンマで区切って書きます。書かない項目は既定(曲線・to側に矢印・実線・枝と同じ太さ・黒)のままです。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code> 形状</strong>: <code>curve</code>(曲線の矢印) / <code>square</code>(Agreeなどを示す直角の「コ」の字型連結線)</li>
+        <li><strong><code>shape=</code> 形状</strong>: <code>curve</code>(曲線の矢印) / <code>square</code>(Agreeなどを示す直角の「コ」の字型連結線) / <code>rounded</code>(<code>square</code> の角を丸めたもの)</li>
         <li><strong><code>to=</code> / <code>from=</code> 印</strong>: 線の終わり(to)と始め(from)に付ける印。<code>arrow</code> / <code>none</code> / <code>circle</code>(丸) / <code>square</code>(四角)。移動の矢印では、浅い方が to、深い方が from です</li>
         <li><strong><code>width=</code> 太さ</strong>: <code>0.5pt</code> のようにpt単位</li>
         <li><strong><code>type=</code> 線種</strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
         <li><strong><code>color=</code> 色</strong>: <code>gray</code> や <code>lightblue</code> などの色の名前、<code>#3366cc</code> のようなRGB、<code>gray!30</code>(30%の濃さ)</li>
         <li><strong><code>label=</code> ラベル</strong>: 線に添える文字。<code>label="A-movement"</code> のように <code>"</code> で囲みます(コンマや空白を含まなければ省けます)。下付きや <code>$...$</code> も使えます</li>
         <li><strong><code>labelpos=</code> ラベルの位置</strong>: <code>above</code>(線の上。既定) / <code>below</code>(線の下) / <code>on</code>(線を途切れさせ、その間に置く)。ラベルは線の真ん中に付きます</li>
+        <li><strong><code>side=</code> 線の通る側</strong>: <code>below</code>(語の下。既定) / <code>above</code>(語の上)。<a href="#sentence">文に線を引く</a>ときに使います</li>
         <li>項目名は、値を見れば分かるもの(<code>square</code>、<code>dashed</code>、<code>red</code>、<code>2pt</code> など)なら省けます。以前の <code>\linestyle[形状, to側, from側, 太さ, 線種]</code> の書き方も、そのまま使えます</li>
       </ul>
       <div class="example">
@@ -498,6 +500,29 @@
 \linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q2}{q1}</div>
         <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">結果</span>2つの [q] の下から点線の「コ」の字型の線が引かれ、真ん中に = が入ります。</div>
+      </div>
+    </section>
+
+    <section class="entry" id="sentence">
+      <h2>文に線を引く(上級者向け)</h2>
+      <p class="desc">入力欄の上で「文」を選ぶと、樹形図ではなく1行の文を描き、その下(または上)に移動などの線を引けます。<code>[ ]</code> や <code>~</code> はただの文字として扱われ、<code>`名前</code>(<a href="#anchor">語の一部を指す</a>を参照)・<code>_{...}</code>・<code>^{...}</code>・<code>\it{...}</code>・<code>$...$</code> などは樹形図と同じように使えます。同じ名前を2か所に付けると、後ろの方から前の方へ線が引かれます。見た目は文の後ろの <code>\linestyle</code> で変えられ、<code>side=above</code> で線が語の上を通ります。文の後ろに書けるのは <code>\linestyle</code> と <code>\fontstyle</code> だけです。</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>曲線(<code>curve</code>)は、両端の語の中央を通る弧を、語の下(上)の所で切ったものになります。近い語の間では円弧に、遠い語の間では底が平らになった楕円の弧になり、深くなりすぎません。長い弧ほど、語から急な角度で出入りします</li>
+        <li><code>square</code>・<code>rounded</code> は、語から下りて横に渡る「コ」の字型の線です</li>
+        <li>線が重なるときは、長い線ほど外側を通ります。線の真ん中の点を上下にドラッグすると、深さを変えられます</li>
+        <li>線のラベル(<code>label=</code>)は、<code>labelpos=</code> を書かなければ、線の語から遠い側に付きます。語の側に付けたときは、ラベルが語に掛からない深さまで線が下がります(上を通る線では上がります)</li>
+      </ul>
+      <div class="example">
+        <div class="code">{\it{Can}}`1 birds that fly {__}`1 swim?</div>
+        <div class="figure"><img src="guide-figures/sentence-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>空所から Can へ、文の下に曲線の矢印が引かれます。</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">{What}`1 did you say [{that}`2 John bought {t}`1] {t}`2 ?
+\linestyle[square]{1}
+\linestyle[rounded, side=above]{2}</div>
+        <div class="figure"><img src="guide-figures/sentence-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">結果</span>What への線は文の下を「コ」の字型に、that への線は角の丸い形で文の上を通ります。</div>
       </div>
     </section>
 
@@ -527,7 +552,7 @@
       <h2>囲み・影(上級者向け)</h2>
       <p class="desc">木の後ろに <code>\domain[...]{名前}</code> と書くと、その節点が支配する構成素全体を囲む図形を、木の後ろに描きます。見た目を何も書かなければ、薄い灰色の影になります。囲まれた構成素の隣の語や句は、図形に掛からないよう自動で離して配置します。</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(家形。節点を頂点に、下の語までを囲む五角形) / <code>ellipse</code>(楕円)</li>
+        <li><strong><code>shape=</code> 形状</strong>: <code>square</code>(四角。既定) / <code>hull</code>(家形。節点を頂点に、下の語までを囲む五角形) / <code>ellipse</code>(楕円) / <code>rounded</code>(角の丸い四角)</li>
         <li><strong><code>width=</code>・<code>type=</code>・<code>color=</code> 枠線</strong>: 太さ・線種・色。どれかを書くと枠線が付き、そのときは塗りません</li>
         <li><strong><code>padding=</code> 余白</strong>: 構成素との間。既定は <code>3pt</code></li>
         <li><strong><code>fill=</code> 塗りの色</strong>: 色、または <code>none</code>(塗らない)。枠線と一緒に塗りたいときにも書きます</li>
@@ -618,7 +643,7 @@
 
     <section class="entry" id="escape">
       <h2>記号自体を書きたいとき</h2>
-      <p class="desc"><code>~</code> や <code>$</code> は特別な意味を持つ記号なので、そのまま文字として使いたい場合は直前に <code>\</code> を付けます(<code>\~</code>、<code>\$</code>)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけなので、そのまま書けます。<code>`</code> も特別なのは <code>}</code> や <code>$</code> の直後だけです。そこで文字として使いたいときは <code>\`</code> と書きます。角括弧や波括弧を文字として書きたいときは、<code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> と書きます(例: <code>which\[q\]</code> で「which[q]」)。<code>$...$</code> の中には当てはまりません。</p>
+      <p class="desc">記号の直前に <code>\</code> を付けると、その記号はただの文字になります。<code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> <code>\~</code> <code>\$</code> <code>\_</code> <code>\^</code> <code>\`</code> <code>\@</code> <code>\#</code> <code>\%</code> <code>\&amp;</code> と書き、<code>\</code> 自体は <code>\\</code> と書きます(例: <code>which\[q\]</code> で「which[q]」、<code>a\_b</code> で「a_b」)。<code>@</code> が特別な意味を持つのは <code>]</code> の直後だけ、<code>`</code> も <code>}</code> や <code>$</code> の直後だけなので、ほかの所ではそのまま書けます。下線を2つ以上続けた <code>__</code> は、空所を表す下線としてそのまま書けます。<code>$...$</code> の中には当てはまりません。</p>
     </section>
 
     <section class="entry" id="math">

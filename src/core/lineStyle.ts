@@ -1,6 +1,9 @@
 import type { LabelSegment } from './treeModel'
 
-export type ConnectorShape = 'curve' | 'square'
+/** `rounded`: `square` with its corners rounded. */
+export type ConnectorShape = 'curve' | 'square' | 'rounded'
+/** Which side of a sentence's words a line runs on (`side=`; a sentence only). */
+export type LineSide = 'above' | 'below'
 
 /** Text written on a line (`label="..."`), and where it goes (`labelpos=`): beside the
  *  middle of the line, above or below it, or on it with the line cut there. */
@@ -28,6 +31,7 @@ export interface LineStyleSpec {
   /** 6 hex digits. */
   color?: string
   label?: LineLabel
+  side?: LineSide
 }
 
 /** Where the style of a line from `from` to `to` (written `\linestyle[...]{to}{from}`) is kept in the styles map. */
@@ -76,6 +80,8 @@ export interface ResolvedLineStyle {
   /** 6 hex digits. */
   color: string
   label?: LineLabel
+  /** In a sentence: under its words (the default) or over them. */
+  side: LineSide
 }
 
 const PT_PER_PX = 3 / 4 // 1pt = 4/3 px at 96dpi
@@ -130,6 +136,7 @@ export function resolveLineStyle(
     lineType: spec?.lineType ?? DEFAULT_LINE_STYLE.lineType,
     color: spec?.color ?? '000000',
     ...(spec?.label && { label: spec.label }),
+    side: spec?.side ?? 'below',
   }
 }
 
@@ -138,8 +145,9 @@ export interface DomainSpec {
   /** The node named `~a` (or holding the part of a word named so). */
   path: string
   /** `square`: a box; `ellipse`: an oval through the box's corners; `hull`: the outline
-   *  of the constituent, narrow at the node and widening down to its words. */
-  shape: 'square' | 'ellipse' | 'hull'
+   *  of the constituent, narrow at the node and widening down to its words; `rounded`: a
+   *  box with rounded corners. */
+  shape: 'square' | 'rounded' | 'ellipse' | 'hull'
   /** 6 hex digits, or undefined for no fill. */
   fill?: string
   /** Undefined for no outline. */

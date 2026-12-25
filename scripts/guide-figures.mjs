@@ -12,13 +12,14 @@ const GUIDES = ['public/notation-guide.html', 'public/notation-guide.en.html']
 const FIGURES = 'public/guide-figures'
 
 /** The examples of one guide, section by section: one per tree (a wide gap puts two side
- *  by side in one box), named `<section id>-<n>`. */
+ *  by side in one box), named `<section id>-<n>`. Those of the section `sentence` are
+ *  sentences (`parseSentence`), not trees. */
 function examplesOf(html) {
   const list = []
   for (const section of html.matchAll(/<section class="entry" id="([^"]+)">([\s\S]*?)<\/section>/g)) {
     let n = 0
     for (const code of section[2].matchAll(/<div class="code">([\s\S]*?)<\/div>/g)) {
-      for (const part of code[1].split(/ {4,}/)) list.push({ name: `${section[1]}-${++n}`, code: decode(part) })
+      for (const part of code[1].split(/ {4,}/)) list.push({ name: `${section[1]}-${++n}`, code: decode(part), ...(section[1] === 'sentence' && { sentence: true }) })
     }
   }
   return list

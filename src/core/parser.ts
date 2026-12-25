@@ -1,6 +1,6 @@
 import { applyBranchStyles, type BranchLineType, type BranchStyleDirective, type BranchStyleSpec } from './branchStyle'
 import type { LabelSegment, LabelSpace, TreeNode } from './treeModel'
-import { linkKey, type ConnectorShape, type DomainSpec, type EndMarker, type LineLabel, type LineStyleSpec, type LineType, type PathLineType, type PathSpec } from './lineStyle'
+import { linkKey, type ConnectorShape, type DomainSpec, type EndMarker, type LineLabel, type LineSide, type LineStyleSpec, type LineType, type PathLineType, type PathSpec } from './lineStyle'
 import { parseColor } from './color'
 import { pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directiveArgs'
 import { namedPlaces } from './movement'
@@ -47,6 +47,13 @@ function parseInlineText(raw: string): LabelSegment[] {
   let i = 0
   while (i < raw.length) {
     const ch = raw[i]
+    // Two underscores or more are a gap, written as they are (user's choice, 2026-12-25).
+    if (ch === '_' && raw[i + 1] === '_') {
+      const run = /^_+/.exec(raw.slice(i))![0]
+      plain += run
+      i += run.length
+      continue
+    }
     if (ch === '_' || ch === '^') {
       const script = ch === '_' ? 'sub' : 'sup'
       if (raw[i + 1] === '{') {
@@ -103,7 +110,7 @@ function parseInlineText(raw: string): LabelSegment[] {
     i++
   }
   flush()
-  return segments.map((seg) => (/[\uE000-\uE004]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
+  return segments.map((seg) => (/[\uE000-\uE00C]/.test(seg.text) ? { ...seg, text: unescapeMarks(seg.text) } : seg))
 }
 
 /** TeX's spacing commands, in em: the symbol ones, then the named ones. `\ ` is the
@@ -187,14 +194,25 @@ function readAnchor(raw: string, at: number): { anchor: string | undefined; end:
 }
 
 /** Escaped characters that would otherwise mean something to the label reader ("\`" a
- *  name, "\{" "\}" a group) or the tree reader ("\[" "\]" a subtree), each held as a
- *  private-use character while a label is read, then put back. */
+ *  name, "\{" "\}" a group, "\_" "\^" a sub/superscript) or the tree reader ("\[" "\]"
+ *  a subtree, "\~" a name), each held as a private-use character while a label is read,
+ *  then put back: a "\" before any of these symbols makes it a plain character (user's
+ *  choice, 2026-12-25). "\\" is a backslash, and goes first, so that "\\_" is a
+ *  backslash and a subscript. "\," "\;" "\!" and the like stay spaces, as in TeX. */
 const ESCAPES: [RegExp, string, string][] = [
+  [/\\\\/g, '\uE00A', '\\'],
   [/\\`/g, '\uE000', '`'],
   [/\\\[/g, '\uE001', '['],
   [/\\\]/g, '\uE002', ']'],
   [/\\\{/g, '\uE003', '{'],
   [/\\\}/g, '\uE004', '}'],
+  [/\\_/g, '\uE005', '_'],
+  [/\\\^/g, '\uE006', '^'],
+  [/\\~/g, '\uE007', '~'],
+  [/\\@/g, '\uE008', '@'],
+  [/\\#/g, '\uE009', '#'],
+  [/\\%/g, '\uE00B', '%'],
+  [/\\&/g, '\uE00C', '&'],
 ]
 
 function escapeMarks(text: string): string {
@@ -620,7 +638,7 @@ function parseNode(s: ParserState, path: string): TreeNode {
   return { path, label, children, isTriangle: false, arrowTag, ...(branchTag !== undefined && { branchTag }) }
 }
 
-const SHAPES: ConnectorShape[] = ['curve', 'square']
+const SHAPES: ConnectorShape[] = ['curve', 'square', 'rounded']
 const END_MARKERS: EndMarker[] = ['arrow', 'none', 'circle', 'square']
 const LINE_TYPES: LineType[] = ['solid', 'dashed', 'dotted']
 const PATH_LINE_TYPES: PathLineType[] = [...LINE_TYPES, 'wavy']
@@ -663,6 +681,9 @@ const LINESTYLE_SLOTS: ArgSlot[] = [
   pointsSlot('width', '太さ', 'width'),
   wordSlot('type', '線種', 'line type', LINE_TYPES),
   colorSlot,
+  // The 7th: in a sentence, whether the line runs under the words or over them (user's
+  // choice, 2026-12-25). `labelpos=` takes above/below too, but only when named.
+  wordSlot('side', '線の通る側', 'side', ['above', 'below'] as const),
   ...labelSlots,
 ]
 // The look of the line first, in the order `\linestyle` takes it, then where it runs.
@@ -680,7 +701,7 @@ const PATH_SLOTS: ArgSlot[] = [
 // The outline first, as for the lines (`color` is the outline's, as it is a line's
 // color elsewhere), then the fill, named `fill=` when it is given a color.
 const DOMAIN_SLOTS: ArgSlot[] = [
-  wordSlot('shape', '形状', 'shape', ['square', 'hull', 'ellipse'] as const),
+  wordSlot('shape', '形状', 'shape', ['square', 'rounded', 'hull', 'ellipse'] as const),
   pointsSlot('width', '枠線の太さ', 'outline width'),
   wordSlot('type', '枠線の線種', 'outline type', [...LINE_TYPES, 'none'] as const),
   { ...colorSlot, ja: '枠線の色', en: 'outline color' },
@@ -765,7 +786,7 @@ function readNamedDirectiveAt(s: ParserState): NamedDirective | null {
 
 /** Matches the names in `\linestyle{to}{from}` and `\path{to}{from}` (the end markers'
  *  order) to the nodes so named, and records them on the root (`TreeNode.links`, `TreeNode.paths`). */
-function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineStyles: Map<string, LineStyleSpec>) {
+function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineStyles: Map<string, LineStyleSpec>, sentence = false) {
   const byName = new Map<string, { path: string; anchor?: string }[]>()
   for (const { name, node, anchor } of namedPlaces(tree)) byName.set(name, [...(byName.get(name) ?? []), { path: node.path, anchor }])
   const single = (d: NamedDirective, name: string): { path: string; anchor?: string } => {
@@ -815,7 +836,10 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
       if (values.has('width')) spec.widthPt = values.get('width') as number
       if (values.has('type')) spec.lineType = values.get('type') as LineType
       if (values.has('color')) spec.color = values.get('color') as string
-      const label = readLineLabel(values, d)
+      if (values.has('side')) spec.side = values.get('side') as LineSide
+      // In a sentence a label goes, unless told otherwise, on the side of the line away
+      // from the words.
+      const label = readLineLabel(values, d, sentence ? (spec.side ?? 'below') : 'above')
       if (label) spec.label = label
       if (d.names.length === 1) {
         lineStyles.set(d.names[0], spec)
@@ -871,9 +895,9 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
 }
 
 /** The label a `\linestyle` or `\path` gives its line, if any. */
-function readLineLabel(values: Map<string, unknown>, d: NamedDirective): LineLabel | undefined {
+function readLineLabel(values: Map<string, unknown>, d: NamedDirective, fallback: LineLabel['position'] = 'above'): LineLabel | undefined {
   const segments = values.get('label') as LabelSegment[] | undefined
-  const position = (values.get('labelpos') as LineLabel['position'] | undefined) ?? 'above'
+  const position = (values.get('labelpos') as LineLabel['position'] | undefined) ?? fallback
   if (!segments) {
     if (values.has('labelpos')) throw new ParseError(`\\${d.command} の labelpos= は label= と一緒に書いてください`, `In \\${d.command}, labelpos= needs a label=`, d.position)
     return undefined
@@ -1069,6 +1093,73 @@ export function parseDocument(input: string): ParsedDocument {
   resolveDirectives(tree, named, lineStyles)
   const uniform = branchStyles.filter((d) => d.tag === undefined && d.specs.length === 1 && d.specs[0].widthPt !== undefined)
   return { tree, lineStyles, treeSize, fontStyle, branchWidthPt: uniform.at(-1)?.specs[0].widthPt }
+}
+
+/** The commands that end a sentence's words: what follows them is the directives. */
+const SENTENCE_DIRECTIVE_RE = /\\(linestyle|fontstyle|path|domain|branchstyle|treesize)(?![A-Za-z])/y
+
+/** Where a sentence's words end: at the first directive command outside braces and
+ *  outside "$...$" math; the whole input if there is none. */
+function sentenceEnd(input: string): number {
+  let depth = 0
+  let math = false
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i]
+    if (ch === '\\') {
+      SENTENCE_DIRECTIVE_RE.lastIndex = i
+      if (depth === 0 && !math && SENTENCE_DIRECTIVE_RE.test(input)) return i
+      i++
+    } else if (ch === '$') math = !math
+    else if (!math && ch === '{') depth++
+    else if (!math && ch === '}') depth--
+  }
+  return input.length
+}
+
+/** Reads a sentence with lines drawn between its words, the directives after it as in
+ *  `parseDocument`: `\linestyle` and `\fontstyle`. "[" and "]" are plain characters
+ *  here, as is "~"; the words are read as one label is (`_{...}`, `\it{...}`, `$...$`,
+ *  names written `name after a group), so two parts named alike are joined by a line,
+ *  from the later one to the earlier one (user's choice, 2026-12-25). The result is a
+ *  tree of one node, marked `sentence`, to lay out and draw as any other. */
+export function parseSentence(input: string): ParsedDocument {
+  const end = sentenceEnd(input)
+  const words = input.slice(0, end)
+  if (words.trim() === '') {
+    throw new ParseError(end < input.length ? '指定の前に文がありません' : '入力が空です', end < input.length ? 'There is no sentence before the directives' : 'The input is empty', end)
+  }
+  const tree: TreeNode = { path: '0', label: parseLabelSegments(words.replace(/\s+/g, ' ')), children: [], isTriangle: false, sentence: true }
+  const s: ParserState = { input, pos: end }
+  const lineStyles = new Map<string, LineStyleSpec>()
+  const fontStyle: FontStyle = {}
+  const named: NamedDirective[] = []
+  for (;;) {
+    skipWs(s)
+    const at = s.pos
+    const directive = readNamedDirectiveAt(s)
+    if (directive) {
+      if (directive.command !== 'linestyle') {
+        throw new ParseError(`\\${directive.command} は文では使えません`, `\\${directive.command} cannot be used in a sentence`, at)
+      }
+      named.push(directive)
+      continue
+    }
+    const font = readFontStyleAt(s)
+    if (font) {
+      Object.assign(fontStyle, font)
+      continue
+    }
+    SENTENCE_DIRECTIVE_RE.lastIndex = s.pos
+    const other = SENTENCE_DIRECTIVE_RE.exec(input)
+    if (other) throw new ParseError(`\\${other[1]} は文では使えません`, `\\${other[1]} cannot be used in a sentence`, s.pos)
+    break
+  }
+  if (s.pos < s.input.length) {
+    const extra = s.input.slice(s.pos, s.pos + 20)
+    throw new ParseError(`余分な文字があります: "${extra}"`, `Unexpected text after the directives: "${extra}"`, s.pos)
+  }
+  resolveDirectives(tree, named, lineStyles, true)
+  return { tree, lineStyles, treeSize: {}, fontStyle }
 }
 
 export function parseTree(input: string): TreeNode {

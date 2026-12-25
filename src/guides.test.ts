@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { parseDocument } from './core/parser'
+import { parseDocument, parseSentence } from './core/parser'
 
 const guides = import.meta.glob<string>('../public/notation-guide*.html', { query: '?raw', import: 'default', eager: true })
 const figures = import.meta.glob<string>('../public/guide-figures/*.svg', { query: '?raw', import: 'default', eager: true })
 
-/** The notation examples, minus those a wide gap puts side by side in one box. */
-const examples = (html: string) => [...html.matchAll(/<div class="code">([\s\S]*?)<\/div>/g)].flatMap((m) => m[1].split(/ {4,}/))
+/** The notation examples, minus those a wide gap puts side by side in one box; those of
+ *  the section `sentence` are sentences. */
+const examples = (html: string) =>
+  [...html.matchAll(/<section class="entry" id="([^"]+)">([\s\S]*?)<\/section>/g)].flatMap((s) =>
+    [...s[2].matchAll(/<div class="code">([\s\S]*?)<\/div>/g)].flatMap((m) => m[1].split(/ {4,}/).map((code) => ({ code, sentence: s[1] === 'sentence' }))),
+  )
 
 describe('notation guides', () => {
   it('show the same examples in both languages, and every one can be read', () => {
@@ -13,7 +17,8 @@ describe('notation guides', () => {
     expect(rest).toEqual([])
     expect(a).toEqual(b)
     expect(a.length).toBeGreaterThan(10)
-    for (const example of a) expect(() => parseDocument(example)).not.toThrow()
+    expect(a.some((e) => e.sentence)).toBe(true)
+    for (const { code, sentence } of a) expect(() => (sentence ? parseSentence : parseDocument)(code)).not.toThrow()
   })
 
   it('show each example\'s figure, drawn from that very notation (rerun `npm run guide:figures` if not)', () => {

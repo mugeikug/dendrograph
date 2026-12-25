@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { defaultLayoutOptions, layoutTree } from '../../src/core/layout'
 import { detectConnectors } from '../../src/core/movement'
-import { parseDocument } from '../../src/core/parser'
+import { parseDocument, parseSentence } from '../../src/core/parser'
 import { renderMathToSvg } from '../../src/core/mathRender'
 import { canvasMeasureText } from '../../src/core/textWidth'
 import { TreeCanvas } from '../../src/render/TreeCanvas'
@@ -14,10 +14,10 @@ import { embeddedFontRules, loadBundledFont } from '../../src/render/fonts'
 
 const noop = () => {}
 // `handles: true` keeps the drag handles, to see a figure as the editor shows it.
-const examples: { name: string; code: string; handles?: boolean }[] = await (await fetch('examples.json')).json()
+const examples: { name: string; code: string; handles?: boolean; sentence?: boolean }[] = await (await fetch('examples.json')).json()
 const out: Record<string, string> = {}
-for (const { name, code, handles } of examples) {
-  const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(code)
+for (const { name, code, handles, sentence } of examples) {
+  const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = (sentence ? parseSentence : parseDocument)(code)
   const options = applyFontStyle({ ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: branchWidthPt ?? 1, scaleY: treeSize.height ?? 1, scaleX: treeSize.width ?? 1 }, fontStyle)
   // Measured in the bundled font only once it is in.
   if (options.font?.bundled) await loadBundledFont(options.font.bundled)

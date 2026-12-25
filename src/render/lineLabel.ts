@@ -16,7 +16,7 @@ export interface PlacedLabel {
 }
 
 /** How far a label keeps off its line. */
-const LABEL_GAP = 3
+export const LABEL_GAP = 3
 
 /** The point at `t` (0..1) along one command starting at `p0`. */
 function pointAt(p0: Point, c: PathCommand, t: number): Point {
@@ -106,8 +106,7 @@ export function placeLabel(runs: PathCommand[][], segments: LabelSegment[], posi
   if (at) mid = samples.reduce((best, q) => (Math.hypot(q.p.x - at.x, q.p.y - at.y) < Math.hypot(best.p.x - at.x, best.p.y - at.y) ? q : best))
   const sides = labelSides(segments, opts)
   const w = sides.left + sides.right
-  const mathHeight = measureLabelHeight({ path: '', label: segments, children: [], isTriangle: false }, opts)
-  const h = Math.max(opts.fontSize * 1.1, mathHeight)
+  const h = lineLabelHeight(segments, opts)
   let center = at ?? mid.p
   if (position !== 'on') {
     // Square to the line, on the upper (or lower) side; for an upright line, left (right).
@@ -123,6 +122,11 @@ export function placeLabel(runs: PathCommand[][], segments: LabelSegment[], posi
     box: { x: center.x - w / 2, y: center.y - h / 2, w, h },
     baselineY: center.y + opts.fontSize * 0.35,
   }
+}
+
+/** How tall a line's label is, and how far it keeps off its line. */
+export function lineLabelHeight(segments: LabelSegment[], opts: LayoutOptions): number {
+  return Math.max(opts.fontSize * 1.1, measureLabelHeight({ path: '', label: segments, children: [], isTriangle: false }, opts))
 }
 
 /** The runs with the stretch inside `box` (grown by `LABEL_GAP`) cut out: what `on` does. */

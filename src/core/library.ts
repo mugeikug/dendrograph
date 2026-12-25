@@ -14,7 +14,12 @@ export interface TreeEntry {
    *  -- those default to this same width but can be overridden per-tag via a
    *  `\linestyle` directive in the notation itself). */
   branchWidthPt: number
+  /** What `input` is: a tree in bracket notation (the default), or a sentence with lines
+   *  drawn between its words (`parseSentence`). */
+  mode?: EntryMode
 }
+
+export type EntryMode = 'tree' | 'sentence'
 
 export interface TreeLibrary {
   version: 1
@@ -80,6 +85,8 @@ export function parseLibrary(json: string): TreeLibrary {
       arrowAdjustments,
       aspectScale,
       branchWidthPt,
+      // Older saved files hold trees only.
+      ...(e.mode === 'sentence' && { mode: 'sentence' as const }),
     }
   })
   return { version: 1, entries }

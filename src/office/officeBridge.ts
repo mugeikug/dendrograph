@@ -113,6 +113,7 @@ export function openEditorDialog(state: EditorState, onApply: (state: EditorStat
           arrowAdjustments: (message.arrowAdjustments as EditorState['arrowAdjustments']) ?? {},
           aspectScale: (message.aspectScale as EditorState['aspectScale']) ?? { x: 1, y: 1 },
           branchWidthPt: (message.branchWidthPt as EditorState['branchWidthPt']) ?? 1,
+          ...(message.mode === 'sentence' && { mode: 'sentence' as const }),
         })
         dialog.close()
       }

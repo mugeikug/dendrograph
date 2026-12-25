@@ -7,7 +7,8 @@ export { houseShape }
 
 /** A `\domain` ready to draw: a box or an oval (`box` its bounding box), or a polygon. */
 export type DomainDrawing =
-  | { spec: DomainSpec; kind: 'rect' | 'ellipse'; box: { x: number; y: number; w: number; h: number } }
+  /** `radius`: how far a `rounded` box's corners are rounded, px. */
+  | { spec: DomainSpec; kind: 'rect' | 'ellipse'; box: { x: number; y: number; w: number; h: number }; radius?: number }
   | { spec: DomainSpec; kind: 'polygon'; points: Point[] }
 
 /** The corners of what a constituent shows -- its labels, words, triangles -- each pushed
@@ -63,12 +64,19 @@ export function domainDrawings(
     const maxX = Math.max(...points.map((q) => q.x))
     const maxY = Math.max(...points.map((q) => q.y))
     if (spec.shape === 'square') return [{ spec, kind: 'rect', box: { x: minX, y: minY, w: maxX - minX, h: maxY - minY } }]
+    if (spec.shape === 'rounded') {
+      const box = { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+      return [{ spec, kind: 'rect', box, radius: Math.min(DOMAIN_RADIUS * opts.fontSize, box.w / 2, box.h / 2) }]
+    }
     // The oval through the box's corners: √2 times the box each way.
     const w = (maxX - minX) * Math.SQRT2
     const h = (maxY - minY) * Math.SQRT2
     return [{ spec, kind: 'ellipse', box: { x: (minX + maxX - w) / 2, y: (minY + maxY - h) / 2, w, h } }]
   })
 }
+
+/** How far a `rounded` domain's corners are rounded, in font sizes. */
+const DOMAIN_RADIUS = 0.5
 
 /** The points a domain reaches, for the figure's extent. */
 export function domainExtentPoints(d: DomainDrawing): Point[] {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ParseError, parseDocument, type TreeSize } from './core/parser'
+import { ParseError, parseDocument, parseSentence, type TreeSize } from './core/parser'
 import { defaultLayoutOptions, layoutTree } from './core/layout'
 import { canvasMeasureText } from './core/textWidth'
 import { applyFontStyle, type FontStyle } from './core/fontStyle'
 import { fontInstalled, loadBundledFont } from './render/fonts'
 import { renderMathToSvg } from './core/mathRender'
-import { createEntry, LibraryParseError, type TreeLibrary } from './core/library'
+import { createEntry, LibraryParseError, type EntryMode, type TreeLibrary } from './core/library'
 import { detectConnectors } from './core/movement'
 import type { LineStyleSpec } from './core/lineStyle'
 import { TreeCanvas, canvasSize, type Adjustments, type ArrowAdjustments, type AspectScale, type NodeAdjustment } from './render/TreeCanvas'
@@ -35,6 +35,9 @@ const SAMPLE = String.raw`[CP [NP_{i}!~1 which girl] [C' does [IP John~2 [I' I^0
 \linestyle[curve, arrow, none, 1pt, dashed]{2}
 \treesize[67%]`
 
+// A sentence with a moved word, for the sentence mode.
+const SENTENCE_SAMPLE = '{\\it{Can}}`1 birds that fly {__}`1 swim?'
+
 const isDialog = isDialogWindow()
 const isVsto = detectVstoHost()
 const isTauri = detectTauriHost()
@@ -50,6 +53,7 @@ function makeInitialState(): { library: TreeLibrary; activeId: string } {
     entry.arrowAdjustments = initial?.arrowAdjustments ?? {}
     entry.aspectScale = initial?.aspectScale ?? { x: 1, y: 1 }
     entry.branchWidthPt = initial?.branchWidthPt ?? 1
+    if (initial?.mode === 'sentence') entry.mode = 'sentence'
     return { library: { version: 1, entries: [entry] }, activeId: entry.id }
   }
   const entry = createEntry(tr('サンプル', 'Sample'), SAMPLE)
@@ -113,7 +117,7 @@ function App() {
   const { tree, layout, options, lineStyles, error, treeSize, codeBranchWidthPt, fontStyle } = useMemo(() => {
     const baseOptions = { ...defaultLayoutOptions, measureText: canvasMeasureText, measureMath: renderMathToSvg, branchWidthPt: activeEntry.branchWidthPt }
     try {
-      const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = parseDocument(activeEntry.input)
+      const { tree, lineStyles, treeSize, branchWidthPt, fontStyle } = (activeEntry.mode === 'sentence' ? parseSentence : parseDocument)(activeEntry.input)
       // What the notation says wins over the fields below the input box.
       // The vertical scale decides how close things at different heights may come, and
       // a narrowing horizontal one how close sisters may come without meeting.
@@ -136,7 +140,7 @@ function App() {
     }
     // fontEpoch: measured again once a bundled font is in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeEntry.input, activeEntry.branchWidthPt, activeEntry.aspectScale.y, activeEntry.aspectScale.x, fontEpoch])
+  }, [activeEntry.input, activeEntry.mode, activeEntry.branchWidthPt, activeEntry.aspectScale.y, activeEntry.aspectScale.x, fontEpoch])
 
   const bundledFamily = options.font?.bundled
   const [fontLoadError, setFontLoadError] = useState<string | null>(null)
@@ -181,6 +185,7 @@ function App() {
       arrowAdjustments: ArrowAdjustments
       aspectScale: AspectScale
       branchWidthPt: number
+      mode: EntryMode
     }>,
   ) => {
     setState((prev) => ({
@@ -229,6 +234,12 @@ function App() {
     const next = { ...activeEntry.adjustments }
     delete next[path]
     updateActiveEntry({ adjustments: next })
+  }
+
+  // The samples swap with the mode while they are untouched.
+  const handleModeChange = (mode: EntryMode) => {
+    const input = mode === 'sentence' && activeEntry.input === SAMPLE ? SENTENCE_SAMPLE : mode === 'tree' && activeEntry.input === SENTENCE_SAMPLE ? SAMPLE : activeEntry.input
+    updateActiveEntry({ mode, input, adjustments: {}, arrowAdjustments: {} })
   }
 
   const handleResetAll = () => updateActiveEntry({ adjustments: {}, arrowAdjustments: {} })
@@ -406,6 +417,7 @@ function App() {
       arrowAdjustments: activeEntry.arrowAdjustments,
       aspectScale: activeEntry.aspectScale,
       branchWidthPt: activeEntry.branchWidthPt,
+      ...(activeEntry.mode === 'sentence' && { mode: 'sentence' as const }),
       lang,
     }
     const onApply = (applied: EditorState) => {
@@ -415,6 +427,7 @@ function App() {
         arrowAdjustments: applied.arrowAdjustments,
         aspectScale: applied.aspectScale,
         branchWidthPt: applied.branchWidthPt,
+        mode: applied.mode ?? 'tree',
       })
     }
     if (hostKind === 'vsto') {
@@ -431,6 +444,7 @@ function App() {
       arrowAdjustments: activeEntry.arrowAdjustments,
       aspectScale: activeEntry.aspectScale,
       branchWidthPt: activeEntry.branchWidthPt,
+      ...(activeEntry.mode === 'sentence' && { mode: 'sentence' as const }),
     }
     if (isVsto) {
       applyAndCloseEditorWindow(state)
@@ -552,7 +566,15 @@ function App() {
             </>
           )}
 
-          <label htmlFor="bracket-input">{tr('ブラケット記法', 'Bracket notation')}</label>
+          <div id="mode-toolbar" role="radiogroup" aria-label={tr('書くもの', 'What to write')}>
+            {(['tree', 'sentence'] as const).map((m) => (
+              <label key={m}>
+                <input type="radio" name="entry-mode" checked={(activeEntry.mode ?? 'tree') === m} onChange={() => handleModeChange(m)} />
+                {m === 'tree' ? tr('樹形図', 'Tree') : tr('文', 'Sentence')}
+              </label>
+            ))}
+          </div>
+          <label htmlFor="bracket-input">{activeEntry.mode === 'sentence' ? tr('文(移動の線を引く)', 'Sentence (with lines between its words)') : tr('ブラケット記法', 'Bracket notation')}</label>
           <textarea
             id="bracket-input"
             value={activeEntry.input}
@@ -645,7 +667,7 @@ function App() {
             <button type="button" onClick={handleCopyImage} disabled={!layout}>
               {tr('画像をコピー', 'Copy image')}
             </button>
-            <button type="button" onClick={handleCopyForestCode} disabled={!tree}>
+            <button type="button" onClick={handleCopyForestCode} disabled={!tree || tree.sentence === true}>
               {tr('forestコードをコピー', 'Copy forest code')}
             </button>
             {isDialog ? (

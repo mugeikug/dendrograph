@@ -15,16 +15,26 @@ export interface Connector {
   fromAnchor?: string
   /** The same, for the end. */
   toAnchor?: string
+  /** When the node's text names more than one part so (a sentence: `{Can}\`1 … {__}\`1`),
+   *  which of them the line starts at, counted from 0 in the order written. */
+  fromOccurrence?: number
+  /** The same, for the end. */
+  toOccurrence?: number
 }
 
 /** Every place a name is written: on a node (`~name`), or on a part of its text
- *  (`name, with `anchor` set), in the order they come in the notation. */
-export function namedPlaces(tree: TreeNode): { name: string; node: TreeNode; depth: number; anchor?: string }[] {
-  const places: { name: string; node: TreeNode; depth: number; anchor?: string }[] = []
+ *  (`name, with `anchor` set, and `occurrence` counting the parts of the same node so
+ *  named before it), in the order they come in the notation. */
+export function namedPlaces(tree: TreeNode): { name: string; node: TreeNode; depth: number; anchor?: string; occurrence?: number }[] {
+  const places: { name: string; node: TreeNode; depth: number; anchor?: string; occurrence?: number }[] = []
   const walk = (node: TreeNode, depth: number) => {
     if (node.arrowTag !== undefined) places.push({ name: node.arrowTag, node, depth })
+    const seen = new Map<string, number>()
     for (const seg of [...node.label, ...(node.triangleYield ?? [])]) {
-      if (seg.anchor !== undefined) places.push({ name: seg.anchor, node, depth, anchor: seg.anchor })
+      if (seg.anchor === undefined) continue
+      const occurrence = seen.get(seg.anchor) ?? 0
+      seen.set(seg.anchor, occurrence + 1)
+      places.push({ name: seg.anchor, node, depth, anchor: seg.anchor, ...(occurrence > 0 && { occurrence }) })
     }
     node.children.forEach((child) => walk(child, depth + 1))
   }
@@ -35,6 +45,7 @@ export function namedPlaces(tree: TreeNode): { name: string; node: TreeNode; dep
 interface TaggedNode {
   node: TreeNode
   anchor?: string
+  occurrence?: number
   depth: number
   /** Pre-order traversal index, used only to break ties when tagged nodes are at the
    *  same depth. */
@@ -53,13 +64,14 @@ interface TaggedNode {
  *  the original trace -> antecedent convention: the deeper node (typically a trace) is
  *  the source and the shallower node (typically the moved antecedent) is the target.
  *  For a 3+ node successive-cyclic chain, this naturally links the deepest trace up to
- *  each intermediate trace in turn, ending at the antecedent.
+ *  each intermediate trace in turn, ending at the antecedent. In a sentence, where all
+ *  are at one depth, the line runs from the later place (the gap) to the earlier one.
  *
  *  After those come the lines written `\linestyle[...]{a}{b}` (see `TreeNode.links`). */
 export function detectConnectors(tree: TreeNode): Connector[] {
   const byTag = new Map<string, TaggedNode[]>()
-  namedPlaces(tree).forEach(({ name, node, depth, anchor }, order) => {
-    byTag.set(name, [...(byTag.get(name) ?? []), { node, depth, order, ...(anchor !== undefined && { anchor }) }])
+  namedPlaces(tree).forEach(({ name, node, depth, anchor, occurrence }, order) => {
+    byTag.set(name, [...(byTag.get(name) ?? []), { node, depth, order, ...(anchor !== undefined && { anchor }), ...(occurrence !== undefined && { occurrence }) }])
   })
 
   const connectors: Connector[] = []
@@ -70,12 +82,14 @@ export function detectConnectors(tree: TreeNode): Connector[] {
       const from = sorted[i]
       const to = sorted[i + 1]
       connectors.push({
-        id: `${placeId(from.node.path, from.anchor)}->${placeId(to.node.path, to.anchor)}`,
+        id: `${placeId(from.node.path, from.anchor, from.occurrence)}->${placeId(to.node.path, to.anchor, to.occurrence)}`,
         fromPath: from.node.path,
         toPath: to.node.path,
         tag,
         ...(from.anchor !== undefined && { fromAnchor: from.anchor }),
         ...(to.anchor !== undefined && { toAnchor: to.anchor }),
+        ...(from.occurrence !== undefined && { fromOccurrence: from.occurrence }),
+        ...(to.occurrence !== undefined && { toOccurrence: to.occurrence }),
       })
     }
   }
@@ -93,7 +107,9 @@ export function detectConnectors(tree: TreeNode): Connector[] {
   return connectors
 }
 
-/** A node, or a named part of its text, in a connector's id. */
-function placeId(path: string, anchor: string | undefined): string {
-  return anchor === undefined ? path : `${path}\`${anchor}`
+/** A node, or a named part of its text, in a connector's id: the second and later parts
+ *  of one node named alike get their count too. */
+function placeId(path: string, anchor: string | undefined, occurrence?: number): string {
+  if (anchor === undefined) return path
+  return occurrence ? `${path}\`${anchor}#${occurrence}` : `${path}\`${anchor}`
 }

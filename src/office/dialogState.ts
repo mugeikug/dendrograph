@@ -12,6 +12,8 @@ export interface EditorState {
   arrowAdjustments: Record<string, { dx: number; dy: number }>
   aspectScale: { x: number; y: number }
   branchWidthPt: number
+  /** A sentence rather than a tree (see `TreeEntry.mode`); absent for a tree. */
+  mode?: 'tree' | 'sentence'
   /** Display language of the window that opened the popout. Passed along because the VSTO
    *  popout has its own browser profile and so can't read the remembered setting. */
   lang?: Lang

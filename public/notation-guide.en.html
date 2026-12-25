@@ -353,6 +353,7 @@
       <li><a href="#arrow">Movement arrows</a></li>
       <li><a href="#linestyle">Arrow and connector styles (advanced)</a></li>
       <li><a href="#anchor">Pointing at part of a word</a></li>
+      <li><a href="#sentence">Lines in a sentence</a></li>
       <li><a href="#path">Lines along the branches</a></li>
       <li><a href="#domain">Boxes and shading</a></li>
       <li><a href="#treesize">Proportions of the tree</a></li>
@@ -468,13 +469,14 @@
       <h2>Arrow and connector styles (advanced)</h2>
       <p class="desc">After the tree, write <code>\linestyle[...]{name}</code> to set the look of the arrow or connector for that name. With two names, <code>\linestyle[...]{to}{from}</code> draws a new line from the place named <em>from</em> to the one named <em>to</em>. The end comes first, as <code>to</code> (the end marker) comes before <code>from</code> (the start marker) inside <code>[ ]</code> (leave out <code>[...]</code> if the default look will do). Inside <code>[ ]</code>, write only what you want to change, as <code>setting=value</code>, separated by commas. Anything not given keeps the default: a curve, an arrowhead at the to end, a solid black line as wide as the branches.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code></strong>: <code>curve</code> (curved arrow) / <code>square</code> (right-angled, bracket-shaped connector, e.g. for Agree)</li>
+        <li><strong><code>shape=</code></strong>: <code>curve</code> (curved arrow) / <code>square</code> (right-angled, bracket-shaped connector, e.g. for Agree) / <code>rounded</code> (<code>square</code> with rounded corners)</li>
         <li><strong><code>to=</code> / <code>from=</code></strong>: the marker at the end (to) and at the start (from) of the line: <code>arrow</code> / <code>none</code> / <code>circle</code> / <code>square</code>. For a movement arrow, the shallower node is the to end and the deeper one the from end</li>
         <li><strong><code>width=</code></strong>: in points, as in <code>0.5pt</code></li>
         <li><strong><code>type=</code></strong>: <code>solid</code> / <code>dashed</code> / <code>dotted</code></li>
         <li><strong><code>color=</code></strong>: a color name such as <code>gray</code> or <code>lightblue</code>, an RGB value such as <code>#3366cc</code>, or a tint such as <code>gray!30</code> (30% strength)</li>
         <li><strong><code>label=</code></strong>: text written on the line, in quotes as in <code>label="A-movement"</code> (the quotes can be left out if it has no commas or spaces). Subscripts and <code>$...$</code> work too</li>
         <li><strong><code>labelpos=</code></strong>: <code>above</code> the line (the default), <code>below</code> it, or <code>on</code> it, with the line cut there. The label goes at the middle of the line</li>
+        <li><strong><code>side=</code></strong>: <code>below</code> the words (the default) or <code>above</code> them, for <a href="#sentence">lines in a sentence</a></li>
         <li>The setting name can be left out where the value tells which it is (<code>square</code>, <code>dashed</code>, <code>red</code>, <code>2pt</code>, …). The earlier form <code>\linestyle[shape, to-marker, from-marker, width, line]</code> still works as before</li>
       </ul>
       <div class="example">
@@ -499,6 +501,29 @@
 \linestyle[square, to=arrow, from=arrow, type=dotted, label="=", labelpos=on]{q2}{q1}</div>
         <div class="figure"><img src="guide-figures/anchor-1.svg" alt="" loading="lazy"></div>
         <div class="result"><span class="k">Result</span>A dotted, bracket-shaped line runs from under one [q] to under the other, with = in the middle.</div>
+      </div>
+    </section>
+
+    <section class="entry" id="sentence">
+      <h2>Lines in a sentence (advanced)</h2>
+      <p class="desc">Choose “Sentence” above the input box to draw a sentence on one line, instead of a tree, with lines for movement and the like under it (or over it). <code>[ ]</code> and <code>~</code> are ordinary characters there, while <code>`name</code> (see <a href="#anchor">Pointing at part of a word</a>), <code>_{...}</code>, <code>^{...}</code>, <code>\it{...}</code>, <code>$...$</code> and the rest work as in a tree. Two places with the same name are joined by a line from the later one to the earlier one. <code>\linestyle</code> after the sentence sets how it looks, and <code>side=above</code> takes it over the words. <code>\linestyle</code> and <code>\fontstyle</code> are the only commands a sentence takes after it.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
+        <li>A curve (<code>curve</code>) is an arc through the middle of the words at either end, cut where it passes just under them (over them). Between near words it is a circular arc; between distant ones, an elliptical arc that flattens at the bottom, so it never goes too deep. The longer an arc, the more steeply it leaves and meets the words</li>
+        <li><code>square</code> and <code>rounded</code> go down from the words and across, in a bracket shape</li>
+        <li>Where lines overlap, the longer one runs outside. Drag the point in the middle of a line up or down to change its depth</li>
+        <li>A line’s label (<code>label=</code>) goes on the side of the line away from the words unless <code>labelpos=</code> says otherwise. Put on the side of the words, it takes the line far enough from them to clear them</li>
+      </ul>
+      <div class="example">
+        <div class="code">{\it{Can}}`1 birds that fly {__}`1 swim?</div>
+        <div class="figure"><img src="guide-figures/sentence-1.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>A curved arrow runs under the sentence from the gap to Can.</div>
+      </div>
+      <div class="example" style="margin-top:20px;">
+        <div class="code">{What}`1 did you say [{that}`2 John bought {t}`1] {t}`2 ?
+\linestyle[square]{1}
+\linestyle[rounded, side=above]{2}</div>
+        <div class="figure"><img src="guide-figures/sentence-2.svg" alt="" loading="lazy"></div>
+        <div class="result"><span class="k">Result</span>The line to What runs under the sentence in a bracket shape; the line to that, with rounded corners, runs over it.</div>
       </div>
     </section>
 
@@ -528,7 +553,7 @@
       <h2>Boxes and shading (advanced)</h2>
       <p class="desc">After the tree, write <code>\domain[...]{name}</code> to draw a shape behind the whole constituent the node dominates. With nothing said about its look, it is a light gray shading. Words and phrases beside the enclosed constituent are moved apart so that the shape does not cover them.</p>
       <ul style="margin:0 0 16px; padding-left:20px; color:var(--ink-soft); font-size:14.5px;">
-        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (a house shape: a pentagon with its peak at the node, enclosing everything down to its words) or <code>ellipse</code></li>
+        <li><strong><code>shape=</code></strong>: <code>square</code> (the default), <code>hull</code> (a house shape: a pentagon with its peak at the node, enclosing everything down to its words), <code>ellipse</code> or <code>rounded</code> (a box with rounded corners)</li>
         <li><strong><code>width=</code>, <code>type=</code>, <code>color=</code></strong>: the outline’s width, line type and color. Giving any of them draws an outline, and then the shape is not filled</li>
         <li><strong><code>padding=</code></strong>: room left around the constituent, <code>3pt</code> by default</li>
         <li><strong><code>fill=</code></strong>: the fill, a color or <code>none</code>; give it also to fill a shape that has an outline</li>
@@ -619,7 +644,7 @@
 
     <section class="entry" id="escape">
       <h2>Writing the symbols themselves</h2>
-      <p class="desc"><code>~</code> and <code>$</code> have special meanings. To use them as ordinary characters, put <code>\</code> in front: <code>\~</code>, <code>\$</code>. <code>@</code> is special only right after <code>]</code>, so you can write it as it is. <code>`</code> is special only right after <code>}</code> or <code>$</code>; to write it there as a character, use <code>\`</code>. For square brackets and braces as characters, write <code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> (<code>which\[q\]</code> gives “which[q]”). This does not apply inside <code>$...$</code>.</p>
+      <p class="desc">A <code>\</code> in front of a symbol makes it an ordinary character: write <code>\[</code> <code>\]</code> <code>\{</code> <code>\}</code> <code>\~</code> <code>\$</code> <code>\_</code> <code>\^</code> <code>\`</code> <code>\@</code> <code>\#</code> <code>\%</code> <code>\&amp;</code>, and <code>\\</code> for the backslash itself (<code>which\[q\]</code> gives “which[q]”, <code>a\_b</code> gives “a_b”). <code>@</code> is special only right after <code>]</code>, and <code>`</code> only right after <code>}</code> or <code>$</code>, so elsewhere they can be written as they are. Two or more underscores in a row, as in <code>__</code>, are written as they are, for a gap. This does not apply inside <code>$...$</code>.</p>
     </section>
 
     <section class="entry" id="math">
