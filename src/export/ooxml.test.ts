@@ -116,7 +116,7 @@ describe('layoutToOoxml', () => {
   })
 
   describe('movement arrows / connectors', () => {
-    it('adds one custGeom shape per connector, with a triangle arrowhead', () => {
+    it('adds one custGeom shape per connector, its arrowhead a filled shape on it', () => {
       const tree = parseTree("[CP What~1 [C' C [IP you [I' did [VP see t~1]]]]]")
       const layout = layoutTree(tree, opts)
       const connectors = detectConnectors(tree)
@@ -128,7 +128,8 @@ describe('layoutToOoxml', () => {
       expect(countOccurrences(withArrows, '<wps:wsp>')).toBe(countOccurrences(withoutArrows, '<wps:wsp>') + 1)
       expect(withArrows).toContain('<a:custGeom>')
       expect(withArrows).toContain('<a:cubicBezTo>')
-      expect(withArrows).toContain('a:tailEnd type="triangle"')
+      expect(withArrows).not.toContain('a:tailEnd type="triangle"')
+      expect(countOccurrences(withArrows, 'stroke="0"')).toBe(1)
     })
 
     it('applies an arrow adjustment to the generated curve', () => {
@@ -286,26 +287,28 @@ describe('\\path in Word', () => {
     const paths = shapes.shapes.filter((s) => s.kind === 'path')
     // CP -> C' -> TP: cut at the label C'.
     expect(paths).toHaveLength(2)
-    expect(paths.map((p) => p.kind === 'path' && [p.headFrom, p.headTo])).toEqual([['none', 'none'], ['none', 'arrow']])
+    expect(paths.map((p) => p.kind === 'path' && [p.headFrom, p.headTo])).toEqual([['none', 'none'], ['none', 'none']])
     const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
     expect(xml).toContain('<a:quadBezTo>')
     expect(xml).toContain('<a:srgbClr val="ff0000"/>')
-    expect(countOccurrences(xml, '<a:tailEnd type="triangle"')).toBe(1)
+    expect(countOccurrences(xml, '<a:tailEnd type="triangle"')).toBe(0)
+    // The arrowhead, on the last run.
+    expect(countOccurrences(xml, 'stroke="0"')).toBe(1)
   })
 
-  it('draws circles, squares and diamonds as filled shapes, and a wedge as Word\'s stealth end', () => {
+  it('draws circles, squares and diamonds as filled shapes, and a wedge as a filled shape too', () => {
     const doc = parseDocument('[A~a [B~b b]]\n\\path[from=circle, to=square]{b}{a}\n\\linestyle[from=diamond, to=wedge]{b}{a}')
     const layout = layoutTree(doc.tree, opts)
     const xml = layoutToOoxml(layout, opts, {}, detectConnectors(doc.tree), doc.lineStyles)
     expect(countOccurrences(xml, '<a:headEnd type="oval"')).toBe(0)
-    expect(countOccurrences(xml, '<a:tailEnd type="stealth"')).toBe(1)
-    expect(countOccurrences(xml, 'stroke="0"')).toBe(3)
-    expect(countOccurrences(xml, '<a:close/>')).toBe(3)
+    expect(countOccurrences(xml, '<a:tailEnd type="stealth"')).toBe(0)
+    expect(countOccurrences(xml, 'stroke="0"')).toBe(4)
+    expect(countOccurrences(xml, '<a:close/>')).toBe(4)
   })
 
   it('makes the small marks smaller than an arrowhead, at every width', () => {
     for (const w of [0.5, 1.33, 4]) {
-      for (const kind of ['circle', 'square', 'diamond'] as const) expect(smallMarkerHalf(kind, w) * 2).toBeLessThan(arrowheadSize(w))
+      for (const kind of ['circle', 'square', 'diamond'] as const) expect(smallMarkerHalf(kind, arrowheadSize(w)) * 2).toBeLessThan(arrowheadSize(w))
     }
   })
 })

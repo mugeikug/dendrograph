@@ -4,7 +4,6 @@ import { detectConnectors } from '../core/movement'
 import { parseDocument, parseTree } from '../core/parser'
 import { approximateMeasureText } from '../core/textWidth'
 import { houseShape } from './domainGeometry'
-import { arrowheadSize } from './pathGeometry'
 import {
   arrowAnchor,
   arrowEndKey,
@@ -434,7 +433,7 @@ describe('placeConnectors', () => {
     const p = solid()
     const dotted = placeConnectors(connectors, layout, {}, opts, doc.lineStyles, {}, 1, sy).find((c) => c.style.lineType === 'dotted')!
     if (dotted.route.shape !== 'square') throw new Error('square expected')
-    const head = arrowheadSize(p.style.widthPx)
+    const head = p.style.sizeTo
     const headBase = p.to.y + 0.8 * head
     expect(dotted.route.bend.y - headBase).toBeGreaterThanOrEqual(head)
     expect(dotted.bendShift?.y).toBeGreaterThan(0)

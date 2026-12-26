@@ -103,6 +103,25 @@ export function wordSlot<T extends string>(key: string, ja: string, en: string, 
   }
 }
 
+/** A slot taking a share above 0 written as a percentage, such as `150%`, read as a
+ *  fraction (1.5); only when named. */
+export function percentSlot(key: string, ja: string, en: string): ArgSlot {
+  return {
+    key,
+    ja,
+    en,
+    read: (text) => {
+      const m = /^(\d+(?:\.\d+)?|\.\d+)\s*%$/.exec(text.trim())
+      if (!m) return undefined
+      const v = Number(m[1]) / 100
+      return v > 0 ? v : undefined
+    },
+    accepts: '150% のような0より大きい割合',
+    acceptsEn: 'a percentage above 0, such as 150%',
+    namedOnly: true,
+  }
+}
+
 /** A slot taking a length in pt, such as `2pt` (0 allowed when `allowZero`). */
 export function pointsSlot(key: string, ja: string, en: string, allowZero = false): ArgSlot {
   return {

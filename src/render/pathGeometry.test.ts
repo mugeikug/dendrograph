@@ -77,7 +77,7 @@ describe('pathDrawings', () => {
     const arrow = draw('[A~a [B~b b]]\n\\path[to=arrow]{b}{a}').drawings[0]
     const end = plain.runs[0].at(-1)!
     const short = arrow.runs[0].at(-1)!
-    expect(Math.hypot(end.x - short.x, end.y - short.y)).toBeCloseTo(markerReach('arrow', arrow.widthPx), 5)
+    expect(Math.hypot(end.x - short.x, end.y - short.y)).toBeCloseTo(markerReach('arrow', arrow.sizeTo), 5)
   })
 })
 

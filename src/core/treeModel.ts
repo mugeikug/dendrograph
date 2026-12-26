@@ -80,6 +80,10 @@ export interface TreeNode {
    *  trees of a row stand side by side. Lines may join nodes of different trees
    *  (sideward movement), but not of different lines of a sentence. */
   rows?: number[]
+  /** Only on the root: `\gap[rows, trees]`, the room between the rows of trees (or the
+   *  lines of a sentence) and between the trees of a row, each as a share of its default
+   *  (1 = 100%; user's request, 2026-12-26). */
+  gap?: { rows?: number; trees?: number }
 }
 
 /** Whether a node is the root of several trees, which is not drawn (`TreeNode.rows`). */

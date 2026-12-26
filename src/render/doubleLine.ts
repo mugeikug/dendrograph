@@ -1,6 +1,6 @@
 import { DOUBLE_SPAN, type EndMarker } from '../core/lineStyle'
 import type { Point } from './geometry'
-import { arrowheadSize, commandSamples, type PathCommand } from './pathGeometry'
+import { commandSamples, type PathCommand } from './pathGeometry'
 
 /** A double line (`type=double`) is drawn as two lines, each as wide as the line, one
  *  line width apart, either side of where the single line would run. They are real lines
@@ -76,18 +76,17 @@ export function doubleLinePath(points: Point[], widthPx: number, closed = false)
 
 /** How far back from a line's end the two lines of a double line stop under its marker:
  *  at an arrowhead's back (a little inside it), or at the notch of a wedge, so that
- *  they do not run on beside the point. A mark centered on the end covers them. */
-export function doubleTuck(kind: EndMarker, widthPx: number): number {
-  const s = arrowheadSize(widthPx)
-  return kind === 'arrow' ? 0.75 * s : kind === 'wedge' ? 0.5 * s : 0
+ *  they do not run on beside the point. A mark centered on the end covers them. s is
+ *  the arrowhead size at that end (see rrowheadSize). */
+export function doubleTuck(kind: EndMarker, s: number): number {
+  return kind === 'arrow' ? 0.75 * s : kind === 'wedge' ? 0.33 * s : 0
 }
 
 /** How far back from a line's end a single line may stop under an arrowhead or a wedge
  *  and still end inside it: where the head is wider than the line at any width. A thick
  *  line run on to the end stuck out beside the head's point. */
-export function singleTuck(kind: EndMarker, widthPx: number): number {
-  const s = arrowheadSize(widthPx)
-  return kind === 'arrow' ? 0.5 * s : kind === 'wedge' ? 0.4 * s : 0
+export function singleTuck(kind: EndMarker, s: number): number {
+  return kind === 'arrow' ? 0.5 * s : kind === 'wedge' ? 0.25 * s : 0
 }
 
 /** `pts` with `atStart` px cut off its start and `atEnd` px off its end (a line shorter
@@ -108,9 +107,9 @@ export function trimPolyline(pts: Point[], atStart: number, atEnd: number): Poin
 }
 
 /** The two lines of a double line drawn along `commands`, stopping under the markers
- *  at its ends. */
-export function doubleRun(commands: PathCommand[], widthPx: number, headFrom: EndMarker = 'none', headTo: EndMarker = 'none'): [Point[], Point[]] {
-  const pts = trimPolyline(commandSamples(commands, 24), doubleTuck(headFrom, widthPx), doubleTuck(headTo, widthPx))
+ *  at its ends (sizeFrom, sizeTo: their arrowhead sizes). */
+export function doubleRun(commands: PathCommand[], widthPx: number, headFrom: EndMarker = 'none', headTo: EndMarker = 'none', sizeFrom = 0, sizeTo = 0): [Point[], Point[]] {
+  const pts = trimPolyline(commandSamples(commands, 24), doubleTuck(headFrom, sizeFrom), doubleTuck(headTo, sizeTo))
   return doubleLines(pts, widthPx, false)
 }
 
@@ -146,14 +145,16 @@ export function ellipseOutline(box: { x: number; y: number; w: number; h: number
 }
 
 /** An arrowhead or a wedge at the end `p` of a line pointing out along `dir`, as the
- *  SVG marker draws it (its tip a fifth of its length past the end), as a polygon. */
-export function headOutline(kind: 'arrow' | 'wedge', p: Point, dir: Point, widthPx: number): Point[] {
-  const s = arrowheadSize(widthPx)
+ *  SVG marker draws it (its tip a fifth of its length past the end), as a polygon: s
+ *  long and as wide (a wedge 0.9 as wide, its back cut in by 0.45 of its length: see
+ *  WEDGE_PATH). */
+export function headOutline(kind: 'arrow' | 'wedge', p: Point, dir: Point, s: number): Point[] {
   const len = Math.hypot(dir.x, dir.y) || 1
   const u = { x: dir.x / len, y: dir.y / len }
   const at = (a: number, b: number) => ({ x: p.x + u.x * a - u.y * b, y: p.y + u.y * a + u.x * b })
   const tip = at(0.2 * s, 0)
   const left = at(-0.8 * s, s / 2)
   const right = at(-0.8 * s, -s / 2)
-  return kind === 'arrow' ? [tip, left, right] : [tip, left, at(-0.5 * s, 0), right]
+  if (kind === 'arrow') return [tip, left, right]
+  return [tip, at(-0.8 * s, 0.45 * s), at(-0.35 * s, 0), at(-0.8 * s, -0.45 * s)]
 }

@@ -1,5 +1,5 @@
 import { defaultLayoutOptions, type LayoutNode, type LayoutOptions, type LayoutResult } from '../core/layout'
-import { ptToPx, type EndMarker, type PathSpec } from '../core/lineStyle'
+import { arrowheadSize, ptToPx, type EndMarker, type PathSpec } from '../core/lineStyle'
 import { branchStartY, clearOfLabels, resolvePos, sharedBranchCommands, type Adjustments, type Point } from './geometry'
 
 /** One piece of a drawn line: move to, straight line to, quadratic curve to (the
@@ -79,6 +79,87 @@ export function commandSamples(commands: PathCommand[], perCurve = 16): Point[] 
   return pts
 }
 
+/** A drawn line with `atStart` px cut off its start and `atEnd` px off its end, its
+ *  curves still curves (cut where they reach that length, as de Casteljau splits them),
+ *  so that Word keeps them editable. Only the first and the last piece are cut; a line
+ *  too short for that is left as it is. */
+export function trimCommands(commands: PathCommand[], atStart: number, atEnd: number): PathCommand[] {
+  const drawn = commands.filter((c) => c.op !== 'M')
+  if (commands[0]?.op !== 'M' || drawn.length === 0 || (atStart <= 0 && atEnd <= 0)) return commands
+  const starts: Point[] = []
+  let at = commands[0].to
+  for (const c of drawn) {
+    starts.push(at)
+    at = c.to
+  }
+  const pieceLength = (i: number) => commandsLength([{ op: 'M', to: starts[i] }, drawn[i]])
+  const last = drawn.length - 1
+  const firstCut = atStart > 0 ? atStart : 0
+  const lastCut = atEnd > 0 ? atEnd : 0
+  if (last === 0 ? firstCut + lastCut >= pieceLength(0) * 0.9 : firstCut >= pieceLength(0) * 0.9 || lastCut >= pieceLength(last) * 0.9) return commands
+  const pieces: { from: Point; c: PathCommand }[] = drawn.map((c, i) => ({ from: starts[i], c }))
+  if (lastCut > 0) {
+    const p = pieces[last]
+    pieces[last] = { from: p.from, c: cutPiece(p.from, p.c, 0, tAtLength(p.from, p.c, pieceLength(last) - lastCut)).c }
+  }
+  if (firstCut > 0) {
+    const p = pieces[0]
+    pieces[0] = cutPiece(p.from, p.c, tAtLength(p.from, p.c, firstCut), 1)
+  }
+  return [{ op: 'M', to: pieces[0].from }, ...pieces.map((p) => p.c)]
+}
+
+/** The parameter at which a piece from `from` has run `length` px along it. */
+function tAtLength(from: Point, c: PathCommand, length: number): number {
+  const steps = 64
+  let run = 0
+  let prev = from
+  for (let i = 1; i <= steps; i++) {
+    const p = pointAt(from, c, i / steps)
+    const d = Math.hypot(p.x - prev.x, p.y - prev.y)
+    if (run + d >= length) return (i - 1 + (d > 0 ? (length - run) / d : 0)) / steps
+    run += d
+    prev = p
+  }
+  return 1
+}
+
+function pointAt(from: Point, c: PathCommand, t: number): Point {
+  const u = 1 - t
+  if (c.op === 'Q') return { x: u * u * from.x + 2 * u * t * c.c.x + t * t * c.to.x, y: u * u * from.y + 2 * u * t * c.c.y + t * t * c.to.y }
+  if (c.op === 'C') {
+    return {
+      x: u * u * u * from.x + 3 * u * u * t * c.c1.x + 3 * u * t * t * c.c2.x + t * t * t * c.to.x,
+      y: u * u * u * from.y + 3 * u * u * t * c.c1.y + 3 * u * t * t * c.c2.y + t * t * t * c.to.y,
+    }
+  }
+  return { x: from.x + (c.to.x - from.x) * t, y: from.y + (c.to.y - from.y) * t }
+}
+
+/** The stretch of a piece from `from` between parameters `t0` and `t1`, as a piece of its own. */
+function cutPiece(from: Point, c: PathCommand, t0: number, t1: number): { from: Point; c: PathCommand } {
+  const lerp = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+  // The control points of the curve from 0 to t, and from t to 1 (de Casteljau).
+  const head = (pts: Point[], t: number): Point[] => {
+    const out = [pts[0]]
+    let row = pts
+    while (row.length > 1) {
+      row = row.slice(1).map((p, i) => lerp(row[i], p, t))
+      out.push(row[0])
+    }
+    return out
+  }
+  const tail = (pts: Point[], t: number): Point[] => head([...pts].reverse(), 1 - t).reverse()
+  const pts = c.op === 'Q' ? [from, c.c, c.to] : c.op === 'C' ? [from, c.c1, c.c2, c.to] : [from, c.to]
+  let part = t1 < 1 ? head(pts, t1) : pts
+  // t0 measured on what is left once the end is cut.
+  if (t0 > 0) part = tail(part, t1 < 1 ? t0 / t1 : t0)
+  const [start, ...rest] = part
+  if (c.op === 'Q') return { from: start, c: { op: 'Q', c: rest[0], to: rest[1] } }
+  if (c.op === 'C') return { from: start, c: { op: 'C', c1: rest[0], c2: rest[1], to: rest[2] } }
+  return { from: start, c: { op: 'L', to: rest[0] } }
+}
+
 /** The length round a closed outline through `points`. */
 export function perimeter(points: Point[]): number {
   return points.reduce((sum, p, i) => {
@@ -100,6 +181,9 @@ export interface PathDrawing {
   /** Each run's corner points, in drawing order (from `spec.fromPath` to `spec.toPath`). */
   runs: Point[][]
   widthPx: number
+  /** The arrowhead size at each end, px (see rrowheadSize). */
+  sizeFrom: number
+  sizeTo: number
 }
 
 /** Where the branches down from a node start, given the node and its resolved top y. */
@@ -237,7 +321,7 @@ export function pathDrawings(
       lines.push({ p: { x: a.x + n.x * d, y: a.y + n.y * d }, v })
     }
     const runs: Point[][] = []
-    if (lines.length === 0) return { spec, runs, widthPx: ptToPx(spec.widthPt ?? opts.branchWidthPt) }
+    if (lines.length === 0) return pathLook(spec, runs, opts)
     let run: Point[] = [atY(lines[0], start(chain[0]))]
     const miterLimit = Math.max(6 * d, d + 12)
     for (let k = 1; k < chain.length - 1; k++) {
@@ -302,7 +386,7 @@ export function pathDrawings(
     const last = runs[runs.length - 1]
     addJoinEnd({ node: chain[0], line: lines[0], run: first, index: 0 })
     addJoinEnd({ node: endNode, line: endLine, run: last, index: last.length - 1 })
-    return { spec, runs, widthPx: ptToPx(spec.widthPt ?? opts.branchWidthPt) }
+    return pathLook(spec, runs, opts)
   })
 
   // Pieces meeting at an unlabelled node join at the corner their lines make there.
@@ -322,18 +406,19 @@ export function pathDrawings(
     // Stop short of the label by as much as a marker reaches past the line's end.
     const first = g.runs[0]
     const last = g.runs[g.runs.length - 1]
-    if (first) pullBack(first, 0, 1, markerReach(g.spec.headFrom, g.widthPx))
-    if (last) pullBack(last, last.length - 1, -1, markerReach(g.spec.headTo, g.widthPx))
+    if (first) pullBack(first, 0, 1, markerReach(g.spec.headFrom, g.sizeFrom))
+    if (last) pullBack(last, last.length - 1, -1, markerReach(g.spec.headTo, g.sizeTo))
   }
   return drawings
 }
 
-/** The length (and width) of an arrowhead on a line `widthPx` wide, in px. It grows
- *  with the line, but more slowly: a thick line's arrowhead was far too big at a fixed
- *  multiple of its width. Two thirds of the earlier 3w + 4 (user's choice, 2026-12-22). */
-export function arrowheadSize(widthPx: number): number {
-  return 2 * widthPx + 8 / 3
+/** A \path's runs with its width and marker sizes. */
+function pathLook(spec: PathSpec, runs: Point[][], opts: LayoutOptions): PathDrawing {
+  const widthPx = ptToPx(spec.widthPt ?? opts.branchWidthPt)
+  return { spec, runs, widthPx, sizeFrom: arrowheadSize(widthPx, opts.fontSize, spec.sizeFrom), sizeTo: arrowheadSize(widthPx, opts.fontSize, spec.sizeTo) }
 }
+
+export { arrowheadSize }
 
 /** The marks drawn centered on a line's end, smaller than an arrowhead (user's choice,
  *  2026-12-26): a circle, a square with its sides along and across the line, and a
@@ -345,17 +430,17 @@ export function isSmallMarker(kind: EndMarker): kind is SmallMarker {
 }
 
 /** How far a small mark reaches from the line's end along the line (half its length
- *  there), px: a circle's diameter and a square's side are 0.7 and 0.62 of an arrowhead,
- *  a diamond's diagonals 0.9, so that the three look about as big as one another. */
-export function smallMarkerHalf(kind: SmallMarker, widthPx: number): number {
-  const s = arrowheadSize(widthPx)
+ *  there), px: a circle's diameter and a square's side are 0.7 and 0.62 of the arrowhead
+ *  size `s` at that end, a diamond's diagonals 0.9, so that the three look about as big
+ *  as one another. */
+export function smallMarkerHalf(kind: SmallMarker, s: number): number {
   return (kind === 'circle' ? 0.7 : kind === 'square' ? 0.62 : 0.9) * s / 2
 }
 
 /** The outline of a small mark at `p`, turned along `dir` (the line's direction out
  *  through its end), as a polygon (a circle as 24 points). */
-export function smallMarkerOutline(kind: SmallMarker, p: Point, dir: Point, widthPx: number): Point[] {
-  const h = smallMarkerHalf(kind, widthPx)
+export function smallMarkerOutline(kind: SmallMarker, p: Point, dir: Point, s: number): Point[] {
+  const h = smallMarkerHalf(kind, s)
   const len = Math.hypot(dir.x, dir.y) || 1
   const u = { x: dir.x / len, y: dir.y / len }
   const at = (a: number, b: number) => ({ x: p.x + u.x * a - u.y * b, y: p.y + u.y * a + u.x * b })
@@ -367,9 +452,9 @@ export function smallMarkerOutline(kind: SmallMarker, p: Point, dir: Point, widt
 /** How far past a line's end its marker reaches (see the markers in TreeCanvas: an
  *  arrowhead's or a wedge's tip is a fifth of its length past the end, a small mark is
  *  centered on it), plus 1px of air. */
-export function markerReach(kind: EndMarker, widthPx: number): number {
+export function markerReach(kind: EndMarker, s: number): number {
   if (kind === 'none') return 0
-  return (isSmallMarker(kind) ? smallMarkerHalf(kind, widthPx) : 0.2 * arrowheadSize(widthPx)) + 1
+  return (isSmallMarker(kind) ? smallMarkerHalf(kind, s) : 0.2 * s) + 1
 }
 
 /** Moves the end `run[i]` back along the line towards `run[i + step]` by `by`. */

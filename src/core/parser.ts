@@ -2,7 +2,7 @@ import { applyBranchStyles, type BranchLineType, type BranchStyleDirective, type
 import type { LabelSegment, LabelSpace, TreeNode } from './treeModel'
 import { linkKey, type ConnectorShape, type DomainSpec, type EndMarker, type LineLabel, type LineSide, type LineStyleSpec, type LineType, type PathLineType, type PathSpec } from './lineStyle'
 import { parseColor } from './color'
-import { pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directiveArgs'
+import { percentSlot, pointsSlot, readArgs, unquote, wordSlot, type ArgSlot } from './directiveArgs'
 import { namedPlaces } from './movement'
 
 import { ParseError } from './parseError'
@@ -81,6 +81,12 @@ function parseInlineText(raw: string): LabelSegment[] {
         i = end
         continue
       }
+    }
+    // `\textbar` is a "|", as in LaTeX (where `\replacebraces` makes "|" group).
+    if (ch === '\\' && /^\\textbar(?![A-Za-z])/.test(raw.slice(i, i + 9))) {
+      plain += '|'
+      i += '\\textbar'.length
+      continue
     }
     if (ch === '\\') {
       const space = readSpace(raw, i)
@@ -722,6 +728,13 @@ const labelSlots: ArgSlot[] = [
   { ...wordSlot('labelpos', 'ラベルの位置', 'label position', ['above', 'below', 'on'] as const), namedOnly: true },
 ]
 
+// How big the end markers are, as a share of their default size (user's choice,
+// 2026-12-26: a share, as \treesize takes, not a length).
+const sizeSlots: ArgSlot[] = [
+  percentSlot('tosize', 'to側の印の大きさ', 'to-end marker size'),
+  percentSlot('fromsize', 'from側の印の大きさ', 'from-end marker size'),
+]
+
 const colorSlot: ArgSlot = {
   key: 'color',
   ja: '色',
@@ -745,6 +758,7 @@ const LINESTYLE_SLOTS: ArgSlot[] = [
   // choice, 2026-12-25). `labelpos=` takes above/below too, but only when named.
   wordSlot('side', '線の通る側', 'side', ['above', 'below'] as const),
   ...labelSlots,
+  ...sizeSlots,
 ]
 // The look of the line first, in the order `\linestyle` takes it, then where it runs.
 const PATH_SLOTS: ArgSlot[] = [
@@ -756,6 +770,7 @@ const PATH_SLOTS: ArgSlot[] = [
   pointsSlot('offset', '枝からの距離', 'distance from the branches', true),
   wordSlot('side', '側', 'side', SIDES),
   ...labelSlots,
+  ...sizeSlots,
 ]
 
 // The outline first, as for the lines (`color` is the outline's, as it is a line's
@@ -906,6 +921,8 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
       if (values.has('type')) spec.lineType = values.get('type') as LineType
       if (values.has('color')) spec.color = values.get('color') as string
       if (values.has('side')) spec.side = values.get('side') as LineSide
+      if (values.has('tosize')) spec.sizeTo = values.get('tosize') as number
+      if (values.has('fromsize')) spec.sizeFrom = values.get('fromsize') as number
       // In a sentence a label goes, unless told otherwise, on the side of the line away
       // from the words.
       const label = readLineLabel(values, d, sentence ? (spec.side ?? 'below') : 'above')
@@ -957,6 +974,8 @@ function resolveDirectives(tree: TreeNode, directives: NamedDirective[], lineSty
       color: (values.get('color') as string | undefined) ?? '000000',
     }
     if (values.has('width')) path.widthPt = values.get('width') as number
+    if (values.has('tosize')) path.sizeTo = values.get('tosize') as number
+    if (values.has('fromsize')) path.sizeFrom = values.get('fromsize') as number
     const label = readLineLabel(values, d)
     if (label) path.label = label
     tree.paths = [...(tree.paths ?? []), path]
@@ -1024,6 +1043,29 @@ function readTreeSizeAt(s: ParserState): TreeSize | null {
   if (factors[0] !== undefined) size.height = factors[0]
   if (factors[1] !== undefined) size.width = factors[1]
   return size
+}
+
+// \gap[rows, trees]  e.g. \gap[50%, 0%]  \gap[150%]  \gap[, 0%]: as \treesize takes its
+// values, [height, width], but 0% is allowed (trees touching).
+const GAP_RE = /\\gap\s*\[([^[\]]*)\]/y
+
+function readGapAt(s: ParserState): NonNullable<TreeNode['gap']> | null {
+  GAP_RE.lastIndex = s.pos
+  const m = GAP_RE.exec(s.input)
+  if (!m) return null
+  const parts = m[1].split(',').map((part) => part.trim())
+  if (parts.length > 2) throw new ParseError('\\gap に書けるのは [縦, 横] の2つまでです', '\\gap takes at most two values: [rows, trees]', s.pos)
+  const shares = parts.map((part) => {
+    if (part === '') return undefined
+    const m = PERCENT_RE.exec(part)
+    if (m) return Number(m[1]) / 100
+    throw new ParseError(`\\gap には 50% のように0以上の割合を書いてください: "${part}"`, `\\gap takes percentages of 0 or more, such as 50%: "${part}"`, s.pos)
+  })
+  s.pos = GAP_RE.lastIndex
+  const gap: NonNullable<TreeNode['gap']> = {}
+  if (shares[0] !== undefined) gap.rows = shares[0]
+  if (shares[1] !== undefined) gap.trees = shares[1]
+  return gap
 }
 
 function parseBranchSpec(source: string, position: number): BranchStyleSpec {
@@ -1161,8 +1203,79 @@ function parseTrees(s: ParserState): TreeNode {
   return { path: '0', label: [], children: trees, isTriangle: false, rows }
 }
 
+/** The directive commands, which end the tree or the sentence written before them. */
+const DIRECTIVE_START_RE = /\\(linestyle|fontstyle|path|domain|branchstyle|treesize|gap|replacebraces)(?![A-Za-z])/g
+const REPLACE_BRACES_RE = /\\replacebraces(?![A-Za-z])/g
+
+/** Where "$...$" / "$$...$$" math is in `text`, as [start, end) spans ("\$" is no
+ *  delimiter). An unclosed one runs to the end. */
+function mathSpans(text: string): [number, number][] {
+  const spans: [number, number][] = []
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') {
+      i++
+      continue
+    }
+    if (text[i] !== '$') continue
+    const delim = text[i + 1] === '$' ? '$$' : '$'
+    let j = i + delim.length
+    while (j < text.length && !(text.startsWith(delim, j) && text[j - 1] !== '\\')) j++
+    spans.push([i, Math.min(text.length, j + delim.length)])
+    i = j + delim.length - 1
+  }
+  return spans
+}
+
+/** `\replacebraces`, written among the directives: in the tree or the sentence before
+ *  them, "|" groups as "{" "}" do, and "{" "}" are characters, for writing sets such as
+ *  {α, {β, γ}} without "\" (user's choice, 2026-12-26). The directives keep their "{}".
+ *  A "|" opens a group after "_", "^", "`" and the commands that take one (`\it`, `\bf`,
+ *  `\hspace`, `\rlap`, `\llap`), and where no group is open; any other closes the group
+ *  open. `\textbar` is a "|" itself. Math is left as it is. Every character stays where
+ *  it was, so that an error points at what was written: "{" "}" become the marks an
+ *  escaped "\{" "\}" is read as. */
+function replaceBraces(input: string): string {
+  const found = [...input.matchAll(REPLACE_BRACES_RE)].map((m) => m.index)
+  const math = mathSpans(input)
+  const inMath = (i: number) => math.some(([a, b]) => i >= a && i < b)
+  const uses = found.filter((i) => !inMath(i))
+  if (uses.length === 0) return input
+  const end = [...input.matchAll(DIRECTIVE_START_RE)].map((m) => m.index).find((i) => !inMath(i)) ?? input.length
+  let out = ''
+  let depth = 0
+  let lastOpen = 0
+  for (let i = 0; i < end; i++) {
+    const ch = input[i]
+    if (inMath(i)) {
+      out += ch
+      continue
+    }
+    if (ch === '\\') {
+      out += input.slice(i, i + 2)
+      i++
+      continue
+    }
+    if (ch === '{') out += '\uE003'
+    else if (ch === '}') out += '\uE004'
+    else if (ch === '|') {
+      const opens = depth === 0 || /(?:(?<!\\)[_^\x60]|\\(?:it|bf|rlap|llap|hspace\*?))\s*$/.test(out)
+      if (opens) {
+        if (depth === 0) lastOpen = i
+        depth++
+      } else depth--
+      out += opens ? '{' : '}'
+    } else out += ch
+  }
+  if (depth > 0) throw new ParseError('"|" で開いた括弧が閉じられていません', 'A group opened with "|" is not closed', lastOpen)
+  // The directive itself has been read.
+  let rest = input.slice(end)
+  for (const i of uses) rest = rest.slice(0, i - end) + ' '.repeat('\\replacebraces'.length) + rest.slice(i - end + '\\replacebraces'.length)
+  return out + rest
+}
+
 /** Reads a tree and the directives after it. For repeated directives, later ones win. */
-export function parseDocument(input: string): ParsedDocument {
+export function parseDocument(written: string): ParsedDocument {
+  const input = replaceBraces(written)
   const s: ParserState = { input, pos: 0 }
   skipWs(s)
   if (s.pos >= s.input.length) {
@@ -1187,6 +1300,11 @@ export function parseDocument(input: string): ParsedDocument {
       Object.assign(treeSize, size)
       continue
     }
+    const gap = readGapAt(s)
+    if (gap) {
+      tree.gap = { ...tree.gap, ...gap }
+      continue
+    }
     const font = readFontStyleAt(s)
     if (font) {
       Object.assign(fontStyle, font)
@@ -1207,7 +1325,7 @@ export function parseDocument(input: string): ParsedDocument {
 }
 
 /** The commands that end a sentence's words: what follows them is the directives. */
-const SENTENCE_DIRECTIVE_RE = /\\(linestyle|fontstyle|path|domain|branchstyle|treesize)(?![A-Za-z])/y
+const SENTENCE_DIRECTIVE_RE = /\\(linestyle|fontstyle|path|domain|branchstyle|treesize|gap|replacebraces)(?![A-Za-z])/y
 
 /** Where a sentence's words end: at the first directive command outside braces and
  *  outside "$...$" math; the whole input if there is none. */
@@ -1233,7 +1351,8 @@ function sentenceEnd(input: string): number {
  *  names written `name after a group), so two parts named alike are joined by a line,
  *  from the later one to the earlier one (user's choice, 2026-12-25). The result is a
  *  tree of one node, marked `sentence`, to lay out and draw as any other. */
-export function parseSentence(input: string): ParsedDocument {
+export function parseSentence(written: string): ParsedDocument {
+  const input = replaceBraces(written)
   const end = sentenceEnd(input)
   const words = input.slice(0, end)
   if (words.trim() === '') {
@@ -1266,6 +1385,12 @@ export function parseSentence(input: string): ParsedDocument {
     const font = readFontStyleAt(s)
     if (font) {
       Object.assign(fontStyle, font)
+      continue
+    }
+    // The room between a sentence's lines (its trees' share has nothing to act on).
+    const gap = readGapAt(s)
+    if (gap) {
+      tree.gap = { ...tree.gap, ...gap }
       continue
     }
     SENTENCE_DIRECTIVE_RE.lastIndex = s.pos

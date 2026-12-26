@@ -294,6 +294,43 @@ interface Context {
   /** The upright stretches of square connectors, by the node they hang from (see
    *  `squareLegs`). */
   legs: Map<string, Leg[]>
+  /** A `=name` child whose room is left out, to see whether it can go on its node (see
+   *  `alignedOffset`). */
+  skip?: string
+}
+
+/** A node and where it is, for `alignedOffset`. */
+interface Spot {
+  node: TreeNode
+  x: number
+  y: number
+}
+
+/** Where `next`, standing right of `placed`, would put a `=name` child of its on the
+ *  node it names: when that child is the leftmost of `next` on its row and the node the
+ *  rightmost of `placed` on the same row, nothing between them, the two go in one place,
+ *  so that the branch to it is as long as the one beside it (user's choice, 2026-12-26).
+ *  The offset to move `next` by, and the child's path; undefined when there is none. */
+function alignedOffset(placed: Spot[], next: Spot[]): { offset: number; slot: string } | undefined {
+  let best: { offset: number; slot: string } | undefined
+  for (const s of next) {
+    if (!s.node.shared) continue
+    const onRow = (list: Spot[]) => list.filter((o) => Math.abs(o.y - s.y) < 0.5)
+    if (onRow(next).some((o) => o.x < s.x - 1e-6)) continue
+    const before = onRow(placed)
+    if (before.length === 0) continue
+    const rightmost = before.reduce((a, b) => (b.x > a.x ? b : a))
+    if (rightmost.node.path !== s.node.shared.path) continue
+    const offset = rightmost.x - s.x
+    if (!best || offset > best.offset) best = { offset, slot: s.node.path }
+  }
+  return best
+}
+
+function spotsOf(n: LocalNode, dx: number, out: Spot[] = []): Spot[] {
+  out.push({ node: n.node, x: n.localX + dx, y: n.top })
+  n.children.forEach((c) => spotsOf(c, dx, out))
+  return out
 }
 
 /** Where a square (or rounded) connector goes down from a node: `dx` from the node's
@@ -423,6 +460,7 @@ function partsOf(n: LocalNode, ctx: Context, { text, line }: Shape) {
   {
     const { node, localX: x, top } = n
     if (node.shared) {
+      if (node.path === ctx.skip) return
       // Nothing is drawn there, but it is kept clear as that label would be, so that
       // the mother's branches keep the angle and length they would have over it (user's
       // choice, 2026-12-26).
@@ -543,18 +581,28 @@ function buildSubtree(node: TreeNode, depth: number, underRoof: boolean, ctx: Co
   const childResults = node.children.map((c, i) => buildSubtree(c, depth + 1, node.roof === true, ctx, i === lastChild ? group : c.path))
   const placed: Shape = { text: new Outline(), line: new Outline() }
   const offsets: number[] = []
+  const spots: Spot[] = []
+  let aligned = false
   childResults.forEach((cr, i) => {
-    const offset = i === 0 ? 0 : Math.max(offsets[i - 1], offsetFor(placed, cr.shape, opts))
+    let offset = i === 0 ? 0 : Math.max(offsets[i - 1], offsetFor(placed, cr.shape, opts))
+    // A `=name` child put on the node it names, beside it (see `alignedOffset`).
+    const align = i === 0 ? undefined : alignedOffset(spots, spotsOf(cr.root, 0))
+    if (align && align.offset >= offsets[i - 1] && offsetFor(placed, shapeOf(cr.root, { ...ctx, skip: align.slot }), opts) <= align.offset + 0.5) {
+      offset = align.offset
+      aligned = true
+    }
     offsets.push(offset)
     placed.text.add(cr.shape.text, offset)
     placed.line.add(cr.shape.line, offset)
+    spotsOf(cr.root, offset, spots)
   })
 
   // A fork drawn with two branches or more is spread to its group's slope, its children
-  // moved apart evenly. Triangles and roofs keep their own angle.
+  // moved apart evenly. Triangles and roofs keep their own angle, and so does a fork with
+  // a `=name` child put on its node, which spreading would take off it again.
   const drawn = node.children.filter((_, i) => node.branchStyles?.[i]?.lineType !== 'none').length
   const last = offsets.length - 1
-  if (!node.roof && !isDropped(node, underRoof) && drawn >= 2 && last > 0) {
+  if (!aligned && !node.roof && !isDropped(node, underRoof) && drawn >= 2 && last > 0) {
     const dy = childResults[0].root.top - top
     const spread = (offsets[last] - offsets[0]) / 2
     if (dy > 0) {
@@ -678,7 +726,10 @@ export function layoutTree(tree: TreeNode, options: Partial<LayoutOptions> = {})
   const domains = new Map<string, DomainSpec[]>()
   for (const d of tree.domains ?? []) domains.set(d.path, [...(domains.get(d.path) ?? []), d])
   const legs = opts.lineStyles ? squareLegs(tree, opts.lineStyles, opts) : new Map<string, Leg[]>()
-  if (!tree.rows) return layoutOne(tree, opts, domains, legs)
+  if (!tree.rows) {
+    const { root, width, height, nodesByPath } = layoutOne(tree, opts, domains, legs)
+    return { root, width, height, nodesByPath }
+  }
   return layoutSet(tree, tree.rows, opts, domains, legs)
 }
 
@@ -694,28 +745,47 @@ const SENTENCE_ROW_GAP = 2.5
 function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: Map<string, DomainSpec[]>, legs: Map<string, Leg[]>): LayoutResult {
   const parts = set.children.map((c) => layoutOne(c, opts, domains, legs))
   const count = Math.max(...rows) + 1
+  // `\gap[rows, trees]`, as shares of the defaults.
+  const treeGap = SET_GAP * opts.fontSize * (set.gap?.trees ?? 1)
+  const rowGap = (set.sentence ? SENTENCE_ROW_GAP : SET_ROW_GAP) * opts.fontSize * (set.gap?.rows ?? 1)
+  // Each tree's x in its row: `treeGap` right of the one before, or where a `=name`
+  // child of its goes on the node it names in the one before (see `alignedOffset`).
+  const xs: number[] = []
   const rowWidth = Array.from({ length: count }, (_, r) => {
-    const inRow = parts.filter((_, i) => rows[i] === r)
-    return inRow.reduce((sum, p) => sum + p.width, 0) + SET_GAP * opts.fontSize * (inRow.length - 1)
+    const placed: Shape = { text: new Outline(), line: new Outline() }
+    const spots: Spot[] = []
+    let end = -Infinity
+    parts.forEach((p, i) => {
+      if (rows[i] !== r) return
+      let x = end === -Infinity ? 0 : end + treeGap
+      const own = [...p.nodesByPath.values()].map((n) => ({ node: n.node, x: n.x, y: n.y }))
+      const align = end === -Infinity ? undefined : alignedOffset(spots, own)
+      if (align && offsetFor(placed, p.shapeWithout(align.slot), opts) <= align.offset + 0.5) x = align.offset
+      xs[i] = x
+      placed.text.add(p.shape.text, x)
+      placed.line.add(p.shape.line, x)
+      spots.push(...own.map((s) => ({ ...s, x: s.x + x })))
+      end = Math.max(end, x + p.width)
+    })
+    return end
   })
   const width = Math.max(...rowWidth)
   const nodesByPath = new Map<string, LayoutNode>()
-  const rowGap = (set.sentence ? SENTENCE_ROW_GAP : SET_ROW_GAP) * opts.fontSize
   let top = 0
   let height = 0
   const roots: LayoutNode[] = []
   for (let r = 0; r < count; r++) {
-    let x = set.sentence ? 0 : (width - rowWidth[r]) / 2
+    const start = set.sentence ? 0 : (width - rowWidth[r]) / 2
     let rowHeight = 0
     parts.forEach((p, i) => {
       if (rows[i] !== r) return
+      const x = start + xs[i]
       const shift = (n: LayoutNode): LayoutNode => {
         const moved = { ...n, x: n.x + x, y: n.y + top, children: n.children.map(shift) }
         nodesByPath.set(n.node.path, moved)
         return moved
       }
       roots[i] = shift(p.root)
-      x += p.width + SET_GAP * opts.fontSize
       rowHeight = Math.max(rowHeight, p.height)
     })
     height = top + rowHeight
@@ -727,7 +797,10 @@ function layoutSet(set: TreeNode, rows: number[], opts: LayoutOptions, domains: 
   return { root, width, height, nodesByPath }
 }
 
-function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, DomainSpec[]>, legs: Map<string, Leg[]>): LayoutResult {
+/** One tree laid out, with what it draws (see `layoutSet`). */
+type OneTree = LayoutResult & { shape: Shape; shapeWithout: (slot: string) => Shape }
+
+function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, DomainSpec[]>, legs: Map<string, Leg[]>): OneTree {
   const rowY = computeRowY(tree, opts)
   const base = { opts, rowY, scaleY: opts.scaleY ?? 1, widen: 1 / Math.min(1, opts.scaleX ?? 1), domains, legs }
   const build = (slopes: Map<string, number>) => {
@@ -784,5 +857,9 @@ function layoutOne(tree: TreeNode, opts: LayoutOptions, domains: Map<string, Dom
     if (extent > height) height = extent
   }
 
-  return { root, width, height, nodesByPath }
+  // What it draws, where its nodes now are, for `layoutSet` (and the same with a `=name`
+  // child's room left out, see `alignedOffset`).
+  const placedShape = (s: Shape): Shape => ({ text: new Outline().add(s.text, offsetX), line: new Outline().add(s.line, offsetX) })
+  const ctx: Context = { ...base, slopes, needed: new Map() }
+  return { root, width, height, nodesByPath, shape: placedShape(shape), shapeWithout: (slot: string) => placedShape(shapeOf(localRoot, { ...ctx, skip: slot })) }
 }

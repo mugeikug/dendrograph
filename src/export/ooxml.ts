@@ -5,9 +5,9 @@ import type { LabelFont } from '../core/fontStyle'
 import type { Connector } from '../core/movement'
 import { branchStyleOf, type BranchLine } from '../core/branchStyle'
 import { dashPattern, ptToPx, type ConnectorShape, type EndMarker, type LineStyleSpec, type LineType, type PathLineType } from '../core/lineStyle'
-import { commandPoints, commandsLength, ellipsePerimeter, isSmallMarker, pathDrawings, perimeter, runCommands, smallMarkerOutline, type PathCommand } from '../render/pathGeometry'
+import { commandPoints, commandsLength, ellipsePerimeter, isSmallMarker, pathDrawings, perimeter, runCommands, smallMarkerOutline, trimCommands, type PathCommand } from '../render/pathGeometry'
 import { domainDrawings } from '../render/domainGeometry'
-import { doubleLines, doubleRun, ellipseOutline, headOutline, rectOutline } from '../render/doubleLine'
+import { doubleLines, doubleRun, ellipseOutline, headOutline, rectOutline, singleTuck } from '../render/doubleLine'
 import { labelLine, type PlacedLabel } from '../render/lineLabel'
 import {
   nodeGeometry,
@@ -189,11 +189,16 @@ function lineEndXml(tag: 'headEnd' | 'tailEnd', kind: EndMarker): string {
 }
 
 /** The filled marks (px) at the ends of a line whose ends point out along `fromDir` and
- *  `toDir`: a polygon for each circle, square or diamond. */
-export function endMarks(headFrom: EndMarker, from: Point, fromDir: Point, headTo: EndMarker, to: Point, toDir: Point, widthPx: number): Point[][] {
+ *  `toDir`, `sizeFrom` and `sizeTo` its arrowhead sizes there: a polygon for each mark,
+ *  arrowheads and wedges too. Word's own line ends come in three sizes only, set by the
+ *  line's width, and in shapes of their own, so they are drawn as the SVG draws them
+ *  (user's choice, 2026-12-26; see `arrowheadSize`). */
+export function endMarks(headFrom: EndMarker, from: Point, fromDir: Point, headTo: EndMarker, to: Point, toDir: Point, sizeFrom: number, sizeTo: number): Point[][] {
   const marks: Point[][] = []
-  if (isSmallMarker(headFrom)) marks.push(smallMarkerOutline(headFrom, from, fromDir, widthPx))
-  if (isSmallMarker(headTo)) marks.push(smallMarkerOutline(headTo, to, toDir, widthPx))
+  if (isSmallMarker(headFrom)) marks.push(smallMarkerOutline(headFrom, from, fromDir, sizeFrom))
+  else if (headFrom === 'arrow' || headFrom === 'wedge') marks.push(headOutline(headFrom, from, fromDir, sizeFrom))
+  if (isSmallMarker(headTo)) marks.push(smallMarkerOutline(headTo, to, toDir, sizeTo))
+  else if (headTo === 'arrow' || headTo === 'wedge') marks.push(headOutline(headTo, to, toDir, sizeTo))
   return marks
 }
 
@@ -704,7 +709,7 @@ export function buildTreeShapes(
   // `\path` lines, alongside Word's own branches.
   /** A line cut into runs (by labels and gaps), each run its own shape: the start
    *  marker on the first, the end marker on the last. */
-  const pushRuns = (runs: PathCommand[][], look: { headFrom: EndMarker; headTo: EndMarker; widthPx: number; lineType: PathLineType; color: string }, name: string) => {
+  const pushRuns = (runs: PathCommand[][], look: { headFrom: EndMarker; headTo: EndMarker; widthPx: number; lineType: PathLineType; color: string; sizeFrom: number; sizeTo: number }, name: string) => {
     runs.forEach((run, i) => {
       const headFrom = i === 0 ? look.headFrom : 'none'
       const headTo = i === runs.length - 1 ? look.headTo : 'none'
@@ -712,24 +717,23 @@ export function buildTreeShapes(
       const n = pts.length
       const fromDir = n > 1 ? { x: pts[0].x - pts[1].x, y: pts[0].y - pts[1].y } : { x: -1, y: 0 }
       const toDir = n > 1 ? { x: pts[n - 1].x - pts[n - 2].x, y: pts[n - 1].y - pts[n - 2].y } : { x: 1, y: 0 }
-      const squares = n > 1 ? endMarks(headFrom, pts[0], fromDir, headTo, pts[n - 1], toDir, look.widthPx) : []
+      const squares = n > 1 ? endMarks(headFrom, pts[0], fromDir, headTo, pts[n - 1], toDir, look.sizeFrom, look.sizeTo) : []
       if (look.lineType === 'double') {
-        // Its two lines, with an arrowhead or a wedge drawn as a filled shape too: Word's
-        // own line ends would sit on each of the two lines.
-        const heads = [
-          ...(headFrom === 'arrow' || headFrom === 'wedge' ? [headOutline(headFrom, pts[0], fromDir, look.widthPx)] : []),
-          ...(headTo === 'arrow' || headTo === 'wedge' ? [headOutline(headTo, pts[n - 1], toDir, look.widthPx)] : []),
-        ]
-        pushDoubleLines(doubleRun(run, look.widthPx, headFrom, headTo), look.widthPx, look.color, name, [...squares, ...heads])
+        pushDoubleLines(doubleRun(run, look.widthPx, headFrom, headTo, look.sizeFrom, look.sizeTo), look.widthPx, look.color, name, squares)
         return
       }
+      // Under an arrowhead or a wedge the line stops inside it, as in the SVG (see
+      // `singleTuck`): a thick line would stick out beside its point.
+      const tuckFrom = singleTuck(headFrom, look.sizeFrom)
+      const tuckTo = singleTuck(headTo, look.sizeTo)
+      const drawn = trimCommands(run, tuckFrom, tuckTo)
       shapes.push({
         kind: 'path',
         id: nextId++,
         name,
-        commands: run.map((c) => mapCommand(c, emuPoint)),
-        headFrom,
-        headTo,
+        commands: drawn.map((c) => mapCommand(c, emuPoint)),
+        headFrom: 'none',
+        headTo: 'none',
         strokeWidthEmu: Math.round(look.widthPx * EMU_PER_PX),
         lineType: look.lineType,
         color: look.color,
@@ -754,22 +758,24 @@ export function buildTreeShapes(
   }
 
   // `\path` lines, alongside Word's own branches.
-  for (const { spec, runs, widthPx } of pathDrawings(layout, layoutOptions, adjustments, scaleX, scaleY, wordBranchStart)) {
+  for (const { spec, runs, widthPx, sizeFrom, sizeTo } of pathDrawings(layout, layoutOptions, adjustments, scaleX, scaleY, wordBranchStart)) {
     const lined = labelLine(
       runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
       spec.label,
       layoutOptions,
     )
-    pushRuns(lined.runs, { ...spec, widthPx }, 'Path')
+    pushRuns(lined.runs, { ...spec, widthPx, sizeFrom, sizeTo }, 'Path')
     pushLabel(lined.label)
   }
 
   for (const { from, to, style: resolved, route } of placeConnectors(connectors, layout, adjustments, layoutOptions, lineStyles, arrowAdjustments, scaleX, scaleY)) {
     const lined = labelLine([routeCommands(from, to, route)], resolved.label, layoutOptions, routeLabelPoint(from, to, route))
     pushLabel(lined.label)
-    if ((lined.label && resolved.label?.position === 'on') || route.shape === 'arc' || (route.shape === 'square' && route.rounded) || resolved.lineType === 'double') {
-      // Cut by its label, or a line in a sentence, with rounded corners or double: drawn
-      // as the pieces it is made of.
+    const headed = [resolved.headFrom, resolved.headTo].some((k) => k === 'arrow' || k === 'wedge')
+    if ((lined.label && resolved.label?.position === 'on') || route.shape === 'arc' || (route.shape === 'square' && route.rounded) || resolved.lineType === 'double' || headed) {
+      // Cut by its label, or a line in a sentence, with rounded corners, double or with
+      // an arrowhead or a wedge (a filled shape, the line stopping inside it): drawn as
+      // the pieces it is made of.
       pushRuns(lined.runs, resolved, 'Connector')
       continue
     }
@@ -779,7 +785,7 @@ export function buildTreeShapes(
     const fromDir = route.shape === 'curve' ? { x: from.x - segments[0].c1.x, y: from.y - segments[0].c1.y } : { x: 0, y: from.y - route.handle.y }
     const lastPiece = segments[segments.length - 1]
     const toDir = route.shape === 'curve' ? { x: to.x - lastPiece.c2.x, y: to.y - lastPiece.c2.y } : { x: 0, y: to.y - route.handle.y }
-    const squares = endMarks(resolved.headFrom, from, fromDir, resolved.headTo, to, toDir, resolved.widthPx)
+    const squares = endMarks(resolved.headFrom, from, fromDir, resolved.headTo, to, toDir, resolved.sizeFrom, resolved.sizeTo)
     shapes.push({
       kind: 'connector',
       id: nextId++,

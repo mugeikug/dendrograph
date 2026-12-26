@@ -43,6 +43,19 @@ export interface LineStyleSpec {
   color?: string
   label?: LineLabel
   side?: LineSide
+  /** The size of the to-end and from-end markers, as a fraction of the default
+   *  (`tosize=150%`, `fromsize=80%`). */
+  sizeTo?: number
+  sizeFrom?: number
+}
+
+/** The length (and width) of an arrowhead, px: in proportion to the font size, so that
+ *  it can be seen wherever the words can, growing a little with the line's width (user's
+ *  choice, 2026-12-26: 0.4 of the font size and twice the width, about 0.57em on a 1pt
+ *  line; it was 2w + 8/3 px, too small once a big tree was shrunk to fit a page). The
+ *  other marks are sized from it; `ratio` is the line's `tosize=` / `fromsize=`. */
+export function arrowheadSize(widthPx: number, fontSize = 16, ratio = 1): number {
+  return (2 * widthPx + 0.4 * fontSize) * ratio
 }
 
 /** Where the style of a line from `from` to `to` (written `\linestyle[...]{to}{from}`) is kept in the styles map. */
@@ -70,6 +83,9 @@ export interface PathSpec {
   /** 6 hex digits. */
   color: string
   label?: LineLabel
+  /** As `LineStyleSpec`'s. */
+  sizeTo?: number
+  sizeFrom?: number
 }
 
 /** What a connector with no `\linestyle` directive for its tag looks like: today's
@@ -93,6 +109,10 @@ export interface ResolvedLineStyle {
   label?: LineLabel
   /** In a sentence: under its words (the default) or over them. */
   side: LineSide
+  /** The arrowhead size at each end, px (see `arrowheadSize`): the other marks are
+   *  sized from it. */
+  sizeTo: number
+  sizeFrom: number
 }
 
 const PT_PER_PX = 3 / 4 // 1pt = 4/3 px at 96dpi
@@ -137,13 +157,17 @@ export function resolveLineStyle(
   tag: string,
   styles: Map<string, LineStyleSpec>,
   branchWidthPt: number,
+  fontSize = 16,
 ): ResolvedLineStyle {
   const spec = styles.get(tag)
+  const widthPx = ptToPx(spec?.widthPt ?? branchWidthPt)
   return {
     shape: spec?.shape ?? DEFAULT_LINE_STYLE.shape,
     headTo: spec?.headTo ?? DEFAULT_LINE_STYLE.headTo,
     headFrom: spec?.headFrom ?? DEFAULT_LINE_STYLE.headFrom,
-    widthPx: ptToPx(spec?.widthPt ?? branchWidthPt),
+    widthPx,
+    sizeTo: arrowheadSize(widthPx, fontSize, spec?.sizeTo),
+    sizeFrom: arrowheadSize(widthPx, fontSize, spec?.sizeFrom),
     lineType: spec?.lineType ?? DEFAULT_LINE_STYLE.lineType,
     color: spec?.color ?? '000000',
     ...(spec?.label && { label: spec.label }),

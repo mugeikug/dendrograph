@@ -3,7 +3,7 @@ import { branchLines, branchStyleOf, sharedBranches, type BranchLine, type Share
 import { ptToPx, resolveLineStyle, strokeHalf, type ConnectorShape, type EndMarker, type LineStyleSpec, type PathSpec, type ResolvedLineStyle } from '../core/lineStyle'
 import type { Connector } from '../core/movement'
 import type { LabelSegment } from '../core/treeModel'
-import { arrowheadSize, isSmallMarker, smallMarkerHalf, commandSamples, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
+import { isSmallMarker, smallMarkerHalf, commandSamples, commandsPathData, pathDrawings, runCommands, type PathCommand } from './pathGeometry'
 import { labelExtentPoints, labelLine, type PlacedLabel } from './lineLabel'
 import { domainDrawings, domainExtentPoints, type DomainDrawing } from './domainGeometry'
 import { placeSentenceConnectors } from './sentenceGeometry'
@@ -831,10 +831,10 @@ export function placeConnectors(
   const obstacles = connectorObstacles(layout, adjustments, opts, scaleX, scaleY)
   const treeHeight = layout.height * scaleY
   const shape = (connector: Connector, from: Point, to: Point) =>
-    resolveConnectorRoute(connector.id, resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt).shape, from, to, arrowAdjustments, obstacles, treeHeight, scaleX, scaleY)
+    resolveConnectorRoute(connector.id, resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt, opts.fontSize).shape, from, to, arrowAdjustments, obstacles, treeHeight, scaleX, scaleY)
   const placed: PlacedConnector[] = connectors.map((connector) => {
     const { from, to } = connectorEnds(connector, layout, adjustments, opts, arrowAdjustments, scaleX, scaleY)
-    return { connector, from, to, style: resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt), route: shape(connector, from, to) }
+    return { connector, from, to, style: resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt, opts.fontSize), route: shape(connector, from, to) }
   })
   // The other lines, as segments with the half width they are drawn with.
   const lineSegments = (points: Point[], half: number) => points.slice(1).map((b, i) => ({ a: points[i], b, half }))
@@ -858,7 +858,8 @@ export function placeConnectors(
         return { x: (end.x - before.x) / len, y: (end.y - before.y) / len }
       }
       if (towards(c).y > -0.5) continue
-      const size = markerSize(kind, c.style.widthPx)
+      const s = which === 'to' ? c.style.sizeTo : c.style.sizeFrom
+      const size = markerSize(kind, s)
       const half = size.width / 2
       // The tip may come up to just below the baseline of the text above it.
       const top = Math.max(
@@ -901,7 +902,7 @@ export function placeConnectors(
       const d = towards(head)
       const end = head[which]
       const shaftHalf = strokeHalf(head.style.widthPx, head.style.lineType)
-      const clearTo = size.behind + arrowheadSize(head.style.widthPx)
+      const clearTo = size.behind + s
       const crossesShaft = (segments: { a: Point; b: Point; half: number }[]) =>
         segments.some((s) => {
           const steps = Math.max(1, Math.ceil(Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)))
@@ -937,12 +938,11 @@ export function placeConnectors(
 
 /** How far an end marker reaches ahead of the line's end and behind it, and how wide it
  *  is (px), as `MarkerDefs` draws it: an arrow's tip a fifth past the end. */
-function markerSize(kind: Exclude<EndMarker, 'none'>, widthPx: number): { ahead: number; behind: number; width: number } {
+function markerSize(kind: Exclude<EndMarker, 'none'>, s: number): { ahead: number; behind: number; width: number } {
   if (!isSmallMarker(kind)) {
-    const s = arrowheadSize(widthPx)
     return { ahead: 0.2 * s, behind: 0.8 * s, width: s * 0.8 }
   }
-  const r = smallMarkerHalf(kind, widthPx)
+  const r = smallMarkerHalf(kind, s)
   return { ahead: r, behind: r, width: 2 * r }
 }
 
@@ -1207,7 +1207,7 @@ export function arrowDrawings(
           : commandsPathData(routeCommands(from, to, route))
     const lined = labelLine([routeCommands(from, to, route)], style.label, opts, routeLabelPoint(from, to, route))
     const pieces = style.label?.position === 'on' ? lined.runs.map(commandsPathData) : [d]
-    const doublePieces = style.lineType === 'double' ? doublePiecesData(lined.runs, style.widthPx, style.headFrom, style.headTo) : undefined
+    const doublePieces = style.lineType === 'double' ? doublePiecesData(lined.runs, style.widthPx, style.headFrom, style.headTo, style.sizeFrom, style.sizeTo) : undefined
     return { connector, from, to, d, pieces, style, ...(lined.label && { label: lined.label }), ...(doublePieces && { doublePieces }) }
   })
 }
@@ -1220,15 +1220,18 @@ export interface PathLine {
    *  marker goes on the first piece, the end marker on the last. */
   pieces: string[]
   widthPx: number
+  /** The arrowhead size at each end, px (see `arrowheadSize`): the other marks are sized from it. */
+  sizeFrom: number
+  sizeTo: number
   label?: PlacedLabel
   /** For a double line: the two lines of each piece, as for `ArrowDrawing.doublePieces`. */
   doublePieces?: string[]
 }
 
 /** The path data of the two lines of each run of a double line. */
-function doublePiecesData(runs: PathCommand[][], widthPx: number, headFrom: EndMarker, headTo: EndMarker): string[] {
+function doublePiecesData(runs: PathCommand[][], widthPx: number, headFrom: EndMarker, headTo: EndMarker, sizeFrom: number, sizeTo: number): string[] {
   return runs.map((run, i) =>
-    doubleRun(run, widthPx, i === 0 ? headFrom : 'none', i === runs.length - 1 ? headTo : 'none')
+    doubleRun(run, widthPx, i === 0 ? headFrom : 'none', i === runs.length - 1 ? headTo : 'none', sizeFrom, sizeTo)
       .map((l) => polylineData(l))
       .join(' '),
   )
@@ -1237,14 +1240,14 @@ function doublePiecesData(runs: PathCommand[][], widthPx: number, headFrom: EndM
 /** Every `\path` line of a laid-out tree, as Dendrograph draws it (for dendrograph-core). */
 export function pathLines(layout: LayoutResult, options: Partial<LayoutOptions> = {}, scaleX = 1, scaleY = 1): PathLine[] {
   const opts = { ...defaultLayoutOptions, ...options }
-  return pathDrawings(layout, opts, {}, scaleX, scaleY).map(({ spec, runs, widthPx }) => {
+  return pathDrawings(layout, opts, {}, scaleX, scaleY).map(({ spec, runs, widthPx, sizeFrom, sizeTo }) => {
     const lined = labelLine(
       runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
       spec.label,
       opts,
     )
-    const doublePieces = spec.lineType === 'double' ? doublePiecesData(lined.runs, widthPx, spec.headFrom, spec.headTo) : undefined
-    return { spec, pieces: lined.runs.map(commandsPathData), widthPx, ...(lined.label && { label: lined.label }), ...(doublePieces && { doublePieces }) }
+    const doublePieces = spec.lineType === 'double' ? doublePiecesData(lined.runs, widthPx, spec.headFrom, spec.headTo, sizeFrom, sizeTo) : undefined
+    return { spec, pieces: lined.runs.map(commandsPathData), widthPx, sizeFrom, sizeTo, ...(lined.label && { label: lined.label }), ...(doublePieces && { doublePieces }) }
   })
 }
 

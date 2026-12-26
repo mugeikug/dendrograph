@@ -8,7 +8,7 @@ Dendrograph の「ブラケット記法の読み取り」と「樹形図の配�
 
 ```js
 import { parseTree, layoutTree, detectConnectors, arrowDrawings, figureBounds, ParseError } from
-  'https://mugeikug.github.io/dendrograph/core/v0.9.2/dendrograph-core.js'
+  'https://mugeikug.github.io/dendrograph/core/v0.10.0/dendrograph-core.js'
 ```
 
 ES モジュール形式です。`<script type="module">` の中で使うか、通常のスクリプトからは `await import('https://…')` で読み込みます。
@@ -128,6 +128,7 @@ v0.8.0 から `lineType` に `double`（二重線）が加わりました。描�
 - 読み取ると、`=名前` の位置には葉の節点ができ、`shared: { name, path, label }` が付きます（`path` と `label` は `~名前` の節点のもの）。配置ではこの葉が場所だけを取り、ラベルは描きません（`TreeNode` を自分で描くときは `shared` のある節点を飛ばしてください）。
 - `branchLines` はこの葉への枝を返しません。代わりに `sharedBranchLines(layout, options?, scaleX?, scaleY?)` が、親から `~名前` の節点への線を `{ from, slot, to, widthPt, lineType, around, d, doubleD? }` の配列で返します。`d` は SVG のパスデータ、`doubleD` は二重線のときの2本の線です（描き方は `doublePieces` と同じ）。`around` が `true` のときは、相手が親自身の子の下にあるので曲線になります。普通の枝と同じ太さ・線種で、枝と一緒に描いてください。
 - 相手が親より上にあるとき（v0.9.1 から）、`d` は曲線になります。親から下がって、親の子の語の下で向きを変え、木の外側を上って、相手に上から入る線です。途中の語には掛かりません。`around` は `false` のままです。
+- `=名前` の場所と相手が同じ高さで隣り合い、間に何もないときは、`layoutTree` は2つを同じ所に重ねて置きます（v0.10.0 から）。`[α β γ~1][δ =1 ε]` では、δ の下の `=1` が γ と同じ `x` になり、α と δ からの枝が γ を挟んで左右対称になります。1つの木の中でも、別々の木の間でも同じです。そうして置いた親の枝は、木の傾きに合わせて広げません。
 - `~名前` がない、または相手が親自身かその上の節点のときは、読み取りでエラーになります。
 - `\path` は `=名前` を通り抜けないので、2つの節点の間の経路は、書いた位置の枝をたどる1通りに決まります。`=x~w` のように名前を付けると、その名前を `\path` の下の端にできます（v0.9.0 から）。`pathLines` の線は、親からの枝に沿って x の所まで来て止まります。この名前は `\path` の下の端にしか使えず、`\linestyle`・`\domain`・移動の矢印に使うと、読み取りでエラーになります。
 
@@ -151,36 +152,40 @@ for (const { d, widthPt } of sharedBranchLines(layout, { measureText })) {
 | `from` / `to` | 始点・終点 `{ x, y }`（px。`layoutTree` の座標に縦横の比率を掛けたもの） |
 | `d` | 線の SVG パスデータ（`<path d="…">` にそのまま使える） |
 | `pieces` | 実際に描く線（v0.4.0 から）。ふつうは `[d]`。ラベルを線の上に置く（`labelpos=on`）ときは、ラベルの両側の2本 |
-| `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType, color, label? }`。`\linestyle` があればそれ、無ければ既定値。`color` は `"ff0000"` のような16進6桁 |
+| `style` | 線の見た目 `{ shape, headTo, headFrom, widthPx, lineType, color, label?, sizeTo, sizeFrom }`。`sizeTo` / `sizeFrom` はその端の矢印の頭の大きさ（px。v0.10.0 から。下の「線の端の印」）。`\linestyle` があればそれ、無ければ既定値。`color` は `"ff0000"` のような16進6桁 |
 | `label` | ラベルを置く位置（v0.4.0 から。下の「線のラベル」） |
 | `doublePieces` | 二重線（`style.lineType` が `double`）のときだけ（v0.8.0 から）。`pieces` の各線の代わりに描く2本の線のパスデータ。下の「二重線」 |
 
 - `options` は `layoutTree` に渡したものと同じものを渡してください（`measureText` や `fontSize` で終点の位置が変わります）。`\linestyle` を使うときは、`parseDocument` の `lineStyles` と、枝の太さを `options.branchWidthPt` に渡します。
 - `scaleX` / `scaleY` は縦横の比率（`\treesize`）です。
 - 終点は移動した句の真ん中の下です。その線が語にかかるときは、左右のうち近い方の語と語のすきまに移ります（v0.4.1 から。それまでは常に左）。ほかの矢印や `\path` の線が端の印にかかるときは、その端を語の方へ（最大1行分）上げ、線が印ではなく軸と交わるようにします（v0.4.1 から）。それでも別の矢印の折れ線（`shape=square`）が矢印の頭の近く（頭の長さ以内）で軸と交わるときは、その折れ線の横の部分を頭から遠ざけます（v0.4.2 から）。曲線は枝や語を避けるように選ばれ、痕跡からはまっすぐ出て、移動先に近づくほど強く曲がります。
-- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。矢印の頭は、一辺が「線の太さ（px）× 2 + 8/3」px（v0.4.2 から。v0.4.1 では × 3 + 4）で、線の太さの2乗では大きくなりません（`markerUnits="userSpaceOnUse"`。下の 5.33 は太さ 1.33px（1pt）のとき。`arrowheadSize(widthPx)` でも求められます）。
+- 線の端の印は SVG の `marker` で描きます。`headTo` の印は最後の線の `marker-end`、`headFrom` の印は最初の線の `marker-start` に付けます（`none` なら付けない）。Dendrograph 本体では、印の種類と色ごとに次のものを使っています（`fill` は線の色）。
 
-v0.8.0 から、印は `arrow` / `wedge`（楔形 ➤。arrow と同じ大きさ）/ `none` / `circle` / `square` / `diamond`（菱形）の6種類です。circle・square・diamond は線の端を中心に置く小さめの印で、線の向きに沿う長さは `smallMarkerHalf(kind, widthPx) * 2` px です（矢印の頭の 0.7・0.62・0.9 倍。v0.7.0 までは circle・square が線の太さ × 3.5 でした）。
+**線の端の印**（v0.10.0 で大きさと楔形の形が変わりました）: 矢印の頭の大きさ（一辺 px）は、`style.sizeTo` / `style.sizeFrom`（`\path` では `pathLines` の `sizeTo` / `sizeFrom`）に入っています。既定は「文字の大きさ（px）× 0.4 + 線の太さ（px）× 2」で、文字の大きさに比例します（16px・太さ 1pt では 9.07px。v0.9.2 までは「太さ × 2 + 8/3」で、文字の大きさによらず 5.33px でした）。`\linestyle` / `\path` の `tosize=150%`・`fromsize=60%` は、この既定に掛ける割合で、`LineStyleSpec` / `PathSpec` の `sizeTo` / `sizeFrom` に 1.5・0.6 のように入ります。`arrowheadSize(widthPx, fontSize, 割合?)` でも求められます。
+
+印は `arrow` / `wedge`（楔形）/ `none` / `circle` / `square` / `diamond`（菱形）の6種類です（v0.8.0 から）。wedge は v0.10.0 から、arrow の 0.9 倍の幅で、後ろが長さの 0.45 まで抉れた形です（v0.9.2 までは arrow と同じ幅で 0.3）。circle・square・diamond は線の端を中心に置く小さめの印で、線の向きに沿う長さは `smallMarkerHalf(kind, 頭の大きさ) * 2` px です（矢印の頭の 0.7・0.62・0.9 倍）。**v0.10.0 から、`smallMarkerHalf` の2つ目の引数は線の太さではなく、その端の矢印の頭の大きさ（`style.sizeTo` など）です。**
 
 ```html
-<!-- arrow（wedge は path の d を "M 0 0 L 10 5 L 0 10 L 3 5 z" に） -->
+<!-- arrow（wedge は path の d を "M 0 0.5 L 10 5 L 0 9.5 L 4.5 5 z" に）。
+     markerWidth/Height は style.sizeTo（16px・1pt なら 9.07） -->
 <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse"
-        markerWidth="5.33" markerHeight="5.33" orient="auto-start-reverse">
+        markerWidth="9.07" markerHeight="9.07" orient="auto-start-reverse">
   <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000" />
 </marker>
-<!-- circle（markerWidth/Height は smallMarkerHalf('circle', 1.33) * 2 = 3.73。
+<!-- circle（markerWidth/Height は smallMarkerHalf('circle', 9.07) * 2 = 6.35。
      square は <rect x="0" y="0" width="10" height="10" />、diamond は <path d="M 10 5 L 5 0 L 0 5 L 5 10 z" />） -->
 <marker id="m-circle" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse"
-        markerWidth="3.73" markerHeight="3.73" orient="auto-start-reverse">
+        markerWidth="6.35" markerHeight="6.35" orient="auto-start-reverse">
   <circle cx="5" cy="5" r="5" fill="#000000" />
 </marker>
 ```
 
-- 太い線では、線が矢印の頭の先の横からはみ出すことがあります。Dendrograph 本体は v0.8.0 から、線を arrow の頭なら頭の長さの半分、wedge なら 0.4 だけ手前で止め、印は元の線に付けています（`stroke="none"` の写しの線）。
+- 印の大きさは端ごとに違うことがあるので、`marker` は種類・色・大きさの組ごとに用意してください。
+- 太い線では、線が矢印の頭の先の横からはみ出すことがあります。Dendrograph 本体は、線を arrow の頭なら頭の大きさの半分、wedge なら 0.25（v0.9.2 までは 0.4）だけ手前で止め、印は元の線に付けています（`stroke="none"` の写しの線）。Word への書き出しでは v0.10.0 から、矢印の頭も塗りつぶした図形で描いています（Word の線の端の矢印は、線の太さに応じた3段階の大きさと決まった形しか選べないため）。
 
 **二重線**（v0.8.0 から。`type=double`）: 2本の線と、その間のすきまが、それぞれ線の太さになります（全体で太さの3倍）。
 
-- 矢印と `\path`: `doublePieces` の各パスデータを、線の太さ・線の色で `fill="none"` にして描きます（2本の線は、arrow・wedge の頭の下で止まっています）。印は `pieces` の方に付け、その線は `stroke="none"` にします。
+- 矢印と `\path`: `doublePieces` の各パスデータを、線の太さ・線の色で `fill="none"` にして描きます（2本の線は、arrow の頭の下、wedge の抉れの所で止まっています）。印は `pieces` の方に付け、その線は `stroke="none"` にします。
 - 枝・三角形・`\domain` の枠線: `doubleLinePath(points, widthPx, closed)` が2本の線のパスデータを返します。枝は `[上端, 下端]`、三角形は3つの角を `closed = true` で渡します。`\domain` の `rect`・`ellipse` は、`rectOutline(box, radius)`・`ellipseOutline(box)` で角の点にしてから渡します。塗りは元の図形で、枠線なしで描きます。
 - `dashArray` は二重線には何も返しません。
 
@@ -199,7 +204,7 @@ for (const { d, style } of arrowDrawings(layout, detectConnectors(tree), options
 
 ### `pathLines(layout, options?, scaleX?, scaleY?)`
 
-`\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, label?, doublePieces? }` です（`doublePieces` は二重線のときだけ。`arrowDrawings` と同じ）。
+`\path` の線を、Dendrograph 本体と同じ形で返します（v0.4.0 から）。各要素は `{ spec, pieces, widthPx, sizeFrom, sizeTo, label?, doublePieces? }` です（`sizeFrom` / `sizeTo` は両端の矢印の頭の大きさ。v0.10.0 から）（`doublePieces` は二重線のときだけ。`arrowDrawings` と同じ）。
 
 - `pieces`: SVG パスデータの配列。ラベルのある節点や `labelpos=on` のラベルで線が切れるので、複数になります。波線（`wavy`）もこの中で波になっています。
 - `spec`: `{ fromPath, toPath, headFrom, headTo, lineType, color, … }`。`headTo` の既定は v0.4.1 から `arrow`（`\linestyle` と同じく、終点に矢印・始点は無し）。`stroke` は `#${spec.color}`、破線は `dashArray(spec.lineType, widthPx, 長さ)` です（長さは各 `pieces` の線ごと）。印は `arrowDrawings` と同じく、最初の線の `marker-start` と最後の線の `marker-end` に付けます。
@@ -266,7 +271,7 @@ label.forEach((seg, i) => {
 
 ### 文（`parseSentence`。v0.7.0 から）
 
-`parseSentence(input)` は、樹形図ではなく1行の文を読み取ります（記法は記法ガイドの「文に線を引く」）。文の中では `[ ]` と `~` はただの文字で、`` `名前 ``・`_{...}`・`^{...}`・`\it{...}`・`$...$` などは木のラベルと同じです。文の後ろには `\linestyle` と `\fontstyle` だけが書けます（ほかの命令や、文の無い入力は `ParseError`）。
+`parseSentence(input)` は、樹形図ではなく1行の文を読み取ります（記法は記法ガイドの「文に線を引く」）。文の中では `[ ]` と `~` はただの文字で、`` `名前 ``・`_{...}`・`^{...}`・`\it{...}`・`$...$` などは木のラベルと同じです。文の後ろには `\linestyle` と `\fontstyle`、v0.10.0 からは `\gap` と `\replacebraces` が書けます（ほかの命令や、文の無い入力は `ParseError`）。
 
 - 戻り値は `parseDocument` と同じ形です。`tree` は子の無い根1つで、`sentence: true` が付き、文全体がその `label` に入ります。`treeSize` は `{}` です。
 - `layoutTree` と `detectConnectors`・`arrowDrawings`・`figureBounds` は、木と同じように使えます。根の `x` が文の中央、`y + o.fontSize` がベースラインです。文は木のラベルと同じように描いてください。
@@ -294,6 +299,16 @@ v0.7.0 では、次のものも加わりました。
 - `layoutTree` は木（行）ごとに配置し、段の中で上端を揃えて横に並べます。木では段を中央に揃え、文では行を左に揃えます。根の `LayoutNode` は最初の木の根と同じ位置にあり、描きません（ラベルも枝もありません）。`branchLines` は根からの枝を返しません。`TreeNode` を自分でたどって描くときは、`rows` のある節点を飛ばしてください。
 - `detectConnectors`・`arrowDrawings`・`figureBounds` などは、そのまま使えます。名前はすべての木を通して数えるので、別々の木の節点も結ばれます（sideward movement など）。`\path` は別々の木の間には引けません（`ParseError`）。
 - 文で、別々の行を同じ名前や `\linestyle{名前}{名前}` で結ぼうとすると `ParseError` になります。
+- `\gap[縦, 横]`（v0.10.0 から）は、段と段の間（文では行と行の間）と、同じ段の木と木の間を、既定（文字の大きさの 2 倍（文では 2.5 倍）と 3 倍）に掛ける割合で決めます。0% も書けます。読み取ると、根の `gap: { rows?, trees? }` に 0.5 のような値で入り、`layoutTree` がそれに従って並べます。
+
+### 括弧の入れ替え（`\replacebraces`。v0.10.0 から）
+
+木や文の後ろに `\replacebraces` と書くと、その木や文の中では `{` `}` がただの文字になり、`_{...}` などの括弧の代わりに `|` を使います（記法は記法ガイドの「記号自体を書きたいとき」）。`parseDocument`・`parseTree`・`parseSentence` は、読み取りの初めにこの入れ替えをするので、戻り値はこれまでと同じ形です（`_|[F]|` は `_{[F]}` と同じ断片になります）。
+
+- `|` は、`_`・`^`・`` ` ``・`\it`・`\bf`・`\hspace`・`\rlap`・`\llap` の直後と、括弧の外では開き、それ以外では閉じます。閉じていない `|` は `ParseError`（`position` は開いた `|` の位置）です。
+- 文字の位置は入れ替えの前後で変わらないので、`ParseError` の `position` は書いた文字列の位置のままです。
+- 後ろの指定（`\linestyle{名前}` など）と `$...$` の中は、入れ替えません。
+- `\textbar` は `|` という文字です（`\replacebraces` が無くても使えます）。Forest の書き出しでは、`|` を `\textbar{}` と書きます。
 
 ### 数式（`$...$`）
 

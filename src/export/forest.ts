@@ -2,11 +2,18 @@ import type { LabelSegment, TreeNode } from '../core/treeModel'
 
 function escapeForestText(text: string): string {
   // LaTeX-special characters, plus forest's own tree-structure delimiters "[" and "]".
-  return text
-    .replace(/\\/g, '\\textbackslash{}')
-    .replace(/([{}%#&_$^~])/g, (ch) => (ch === '^' || ch === '~' ? `\\${ch}{}` : `\\${ch}`))
-    .replace(/\[/g, '{[}')
-    .replace(/\]/g, '{]}')
+  // Each character is replaced once: the "{}" of a command put in for one is not
+  // escaped again (a backslash came out as "\textbackslash\{\}").
+  const commands: Record<string, string> = {
+    '\\': '\\textbackslash{}',
+    '^': '\\^{}',
+    '~': '\\~{}',
+    // A "|" in text is an em dash in LaTeX's old font encoding.
+    '|': '\\textbar{}',
+    '[': '{[}',
+    ']': '{]}',
+  }
+  return text.replace(/[\\{}%#&_$^~|[\]]/g, (ch) => commands[ch] ?? `\\${ch}`)
 }
 
 function segmentsToLatex(segments: LabelSegment[] | undefined): string {

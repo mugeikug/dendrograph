@@ -30,7 +30,7 @@ export function placeSentenceConnectors(
 ): PlacedConnector[] {
   const f = opts.fontSize
   const ends = connectors.map((connector) => {
-    const style = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt)
+    const style = resolveLineStyle(connector.tag, lineStyles, opts.branchWidthPt, opts.fontSize)
     const sign = style.side === 'above' ? -1 : 1
     const end = (which: 'from' | 'to') => {
       const path = which === 'from' ? connector.fromPath : connector.toPath

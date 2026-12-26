@@ -361,25 +361,27 @@ function TreeNodeSvg({
 interface MarkerUse {
   kind: EndMarker
   color: string
-  widthPx: number
+  /** The arrowhead size at that end, px (see `arrowheadSize`). */
+  size: number
 }
 
-/** The id of the SVG marker drawing `kind` in `color` on a line `widthPx` wide (see
- *  `MarkerDefs`): an arrowhead's size depends on the width, so it is part of the id. */
-function markerId({ kind, color, widthPx }: MarkerUse): string {
-  return `dendrograph-${kind}-${color}-${Math.round(widthPx * 100)}`
+/** The id of the SVG marker drawing `kind` in `color` at `size` (see `MarkerDefs`). */
+function markerId({ kind, color, size }: MarkerUse): string {
+  return `dendrograph-${kind}-${color}-${Math.round(size * 100)}`
 }
 
-/** A wedge (➤) in a marker's 10 × 10 box: an arrowhead with its back cut in by 3/10. */
-const WEDGE_PATH = 'M 0 0 L 10 5 L 0 10 L 3 5 z'
+/** A wedge (➤) in a marker's 10 × 10 box: an arrowhead 9/10 as wide, its back cut in by
+ *  9/20, so that it is not taken for one (user's choice, 2026-12-26; it was cut in by
+ *  3/10, and as wide). */
+const WEDGE_PATH = 'M 0 0.5 L 10 5 L 0 9.5 L 4.5 5 z'
 
-function markerUrl(kind: EndMarker, color: string, widthPx: number): string | undefined {
-  return kind === 'none' ? undefined : `url(#${markerId({ kind, color, widthPx })})`
+function markerUrl(kind: EndMarker, color: string, size: number): string | undefined {
+  return kind === 'none' ? undefined : `url(#${markerId({ kind, color, size })})`
 }
 
-/** The end markers the figure uses, each in each color and line width it is drawn in.
- *  An arrowhead or a wedge is `arrowheadSize` across, in px; a circle, square or diamond
- *  is `smallMarkerHalf` × 2 along the line. */
+/** The end markers the figure uses, each in each color and size it is drawn in. An
+ *  arrowhead or a wedge is `size` across, in px; a circle, square or diamond is
+ *  `smallMarkerHalf` × 2 along the line. */
 function MarkerDefs({ markers }: { markers: MarkerUse[] }) {
   const seen = new Set<string>()
   const unique = markers.filter((m) => m.kind !== 'none' && !seen.has(markerId(m)) && seen.add(markerId(m)))
@@ -390,7 +392,7 @@ function MarkerDefs({ markers }: { markers: MarkerUse[] }) {
         const { kind, color } = m
         const fill = `#${color}`
         if (kind === 'arrow' || kind === 'wedge') {
-          const size = arrowheadSize(m.widthPx)
+          const size = m.size
           return (
             <marker key={markerId(m)} id={markerId(m)} viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth={size} markerHeight={size} orient="auto-start-reverse">
               <path d={kind === 'arrow' ? 'M 0 0 L 10 5 L 0 10 z' : WEDGE_PATH} fill={fill} />
@@ -398,7 +400,7 @@ function MarkerDefs({ markers }: { markers: MarkerUse[] }) {
           )
         }
         if (!isSmallMarker(kind)) return null
-        const size = smallMarkerHalf(kind, m.widthPx) * 2
+        const size = smallMarkerHalf(kind, m.size) * 2
         return (
           <marker key={markerId(m)} id={markerId(m)} viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth={size} markerHeight={size} orient="auto-start-reverse">
             {kind === 'circle' ? (
@@ -477,7 +479,7 @@ function PathsLayer({
   if (drawings.length === 0) return null
   return (
     <g>
-      {drawings.map(({ spec, runs, widthPx }, i) => {
+      {drawings.map(({ spec, runs, widthPx, sizeFrom, sizeTo }, i) => {
         const lined = labelLine(
           runs.map((run) => runCommands(run, spec.lineType === 'wavy', widthPx)),
           spec.label,
@@ -489,7 +491,7 @@ function PathsLayer({
               <LineRun
                 key={j}
                 run={run}
-                look={{ ...spec, widthPx }}
+                look={{ color: spec.color, lineType: spec.lineType, widthPx, sizeFrom, sizeTo }}
                 headFrom={j === 0 ? spec.headFrom : 'none'}
                 headTo={j === lined.runs.length - 1 ? spec.headTo : 'none'}
                 round
@@ -513,24 +515,24 @@ function LineRun({
   round = false,
 }: {
   run: PathCommand[]
-  look: { color: string; widthPx: number; lineType: PathLineType }
+  look: { color: string; widthPx: number; lineType: PathLineType; sizeFrom: number; sizeTo: number }
   headFrom: EndMarker
   headTo: EndMarker
   /** Round corners (a `\path` line's). */
   round?: boolean
 }) {
-  const { color, widthPx, lineType } = look
-  const markers = { markerStart: markerUrl(headFrom, color, widthPx), markerEnd: markerUrl(headTo, color, widthPx) }
+  const { color, widthPx, lineType, sizeFrom, sizeTo } = look
+  const markers = { markerStart: markerUrl(headFrom, color, sizeFrom), markerEnd: markerUrl(headTo, color, sizeTo) }
   if (lineType === 'double') {
     return (
       <>
-        <DoubleStroke lines={doubleRun(run, widthPx, headFrom, headTo)} stroke={`#${color}`} widthPx={widthPx} />
+        <DoubleStroke lines={doubleRun(run, widthPx, headFrom, headTo, sizeFrom, sizeTo)} stroke={`#${color}`} widthPx={widthPx} />
         <path d={commandsPathData(run)} fill="none" stroke="none" {...markers} />
       </>
     )
   }
-  const tuckFrom = singleTuck(headFrom, widthPx)
-  const tuckTo = singleTuck(headTo, widthPx)
+  const tuckFrom = singleTuck(headFrom, sizeFrom)
+  const tuckTo = singleTuck(headTo, sizeTo)
   const stroke = {
     fill: 'none',
     stroke: `#${color}`,
@@ -766,12 +768,18 @@ export const TreeCanvas = forwardRef<SVGSVGElement, TreeCanvasProps>(function Tr
       <MarkerDefs
         markers={[
           ...connectors.flatMap((c) => {
-            const r = resolveLineStyle(c.tag, lineStyles, options.branchWidthPt)
-            return [r.headTo, r.headFrom].map((kind) => ({ kind, color: r.color, widthPx: r.widthPx }))
+            const r = resolveLineStyle(c.tag, lineStyles, options.branchWidthPt, options.fontSize)
+            return [
+              { kind: r.headTo, color: r.color, size: r.sizeTo },
+              { kind: r.headFrom, color: r.color, size: r.sizeFrom },
+            ]
           }),
           ...(layout.root.node.paths ?? []).flatMap((p) => {
             const widthPx = ptToPx(p.widthPt ?? options.branchWidthPt)
-            return [p.headTo, p.headFrom].map((kind) => ({ kind, color: p.color, widthPx }))
+            return [
+              { kind: p.headTo, color: p.color, size: arrowheadSize(widthPx, options.fontSize, p.sizeTo) },
+              { kind: p.headFrom, color: p.color, size: arrowheadSize(widthPx, options.fontSize, p.sizeFrom) },
+            ]
           }),
         ]}
       />

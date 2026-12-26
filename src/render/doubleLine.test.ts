@@ -27,8 +27,8 @@ describe('double lines', () => {
   it('stops under an arrowhead at its back, and under a wedge at its notch', () => {
     const run = [{ op: 'M' as const, to: { x: 0, y: 0 } }, { op: 'L' as const, to: { x: 100, y: 0 } }]
     const s = arrowheadSize(1)
-    expect(doubleRun(run, 1, 'none', 'arrow')[0].at(-1)!.x).toBeCloseTo(100 - 0.75 * s, 6)
-    expect(doubleRun(run, 1, 'wedge', 'none')[0][0].x).toBeCloseTo(0.5 * s, 6)
+    expect(doubleRun(run, 1, 'none', 'arrow', s, s)[0].at(-1)!.x).toBeCloseTo(100 - 0.75 * s, 6)
+    expect(doubleRun(run, 1, 'wedge', 'none', s, s)[0][0].x).toBeCloseTo(0.33 * s, 6)
     expect(trimPolyline([{ x: 0, y: 0 }, { x: 4, y: 0 }], 3, 3)).toHaveLength(2)
   })
 
@@ -60,10 +60,24 @@ describe('double lines', () => {
 })
 
 describe('end markers', () => {
-  it('puts a wedge\'s notch three tenths in from its back, its tip where an arrowhead\'s is', () => {
+  it('puts a wedge\'s notch 0.45 in from its back, its tip where an arrowhead\'s is, and makes it 0.9 as wide', () => {
     const s = arrowheadSize(1)
-    const [tip, , notch] = headOutline('wedge', { x: 0, y: 0 }, { x: 1, y: 0 }, 1)
+    const [tip, back, notch] = headOutline('wedge', { x: 0, y: 0 }, { x: 1, y: 0 }, s)
     expect(tip.x).toBeCloseTo(0.2 * s, 6)
-    expect(notch.x).toBeCloseTo(-0.5 * s, 6)
+    expect(notch.x).toBeCloseTo(-0.35 * s, 6)
+    expect(Math.abs(back.y)).toBeCloseTo(0.45 * s, 6)
+  })
+
+  it('sizes an arrowhead from the font size and the line width, and by tosize= and fromsize=', () => {
+    expect(arrowheadSize(4 / 3, 16)).toBeCloseTo(2 * (4 / 3) + 6.4, 6)
+    expect(arrowheadSize(4 / 3, 32)).toBeGreaterThan(arrowheadSize(4 / 3, 16))
+    const doc = parseDocument('[A~a [B~b b~1 [C~1 c]]]\n\\linestyle[tosize=150%, fromsize=50%]{1}\n\\path[tosize=200%]{b}{a}')
+    expect(doc.lineStyles.get('1')).toMatchObject({ sizeTo: 1.5, sizeFrom: 0.5 })
+    expect(doc.tree.paths?.[0].sizeTo).toBe(2)
+    const layout = layoutTree(doc.tree, opts)
+    const arrow = arrowDrawings(layout, detectConnectors(doc.tree), opts, doc.lineStyles)[0]
+    expect(arrow.style.sizeTo).toBeCloseTo(1.5 * arrowheadSize(arrow.style.widthPx, opts.fontSize), 6)
+    expect(arrow.style.sizeFrom).toBeCloseTo(0.5 * arrowheadSize(arrow.style.widthPx, opts.fontSize), 6)
+    expect(pathLines(layout, opts)[0].sizeTo).toBeCloseTo(2 * arrowheadSize(pathLines(layout, opts)[0].widthPx, opts.fontSize), 6)
   })
 })
